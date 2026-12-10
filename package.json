@@ -5,14 +5,14 @@
   "scripts": {
     "build": "node scripts/check-relative-imports.mjs && node --test tests/*.test.mjs",
     "start": "node scripts/serve.mjs",
-    "test:browser": "node scripts/test-browser.mjs",
+    "test:browser": "node scripts/test-browser.mjs && node scripts/test-emulated-headset.mjs",
     "audit:release": "node scripts/audit-release.mjs",
     "pack:deliverable": "node scripts/pack-deliverable.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "3.0.0"
   },
-  "version": "0.3.10",
+  "version": "0.3.11",
   "license": "Apache-2.0",
   "author": "Richard Boardman",
   "description": "Graph and Mermaid visualization for desktop, touch, and WebXR, built on Halo.",
@@ -51,7 +51,8 @@
     "./testing/*": "./testing/*"
   },
   "devDependencies": {
-    "@rb/halo": "github:Rick-Boardman/vr-halo#v0.3.7",
+    "@rb/halo": "github:Rick-Boardman/vr-halo#v0.3.18",
+    "iwer": "2.8.0",
     "playwright": "1.65.1",
     "three": "0.185.1",
     "troika-three-text": "0.52.4"

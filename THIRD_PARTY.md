@@ -20,12 +20,14 @@ Browser-test tooling is a development dependency and is excluded from the
 library tarball.
 
 Development tooling: playwright and playwright-core 1.62.1 use Apache-2.0;
-the optional macOS watcher fsevents uses MIT. Their exact resolved versions,
-integrity hashes, and license identifiers are recorded in package-lock.json.
+the optional macOS watcher fsevents uses MIT. iwer 2.8.0 (MIT, Immersive Web
+Emulator) is a development dependency of the emulated-headset check and is
+excluded from the library tarball. Their exact resolved versions, integrity
+hashes, and license identifiers are recorded in package-lock.json.
 
 | Additional component | Locked version | License | Distribution |
 | --- | --- | --- | --- |
-| Halo | 0.3.0 | Apache-2.0, with separately licensed fonts/data | Application-provided peer |
+| Halo | 0.3.18 | Apache-2.0, with separately licensed fonts/data | Application-provided peer; development pin v0.3.18, peer `^0.3.4` |
 | @dagrejs/dagre | 3.0.0 | MIT | Installed dependency |
 | @dagrejs/graphlib | 4.0.1 | MIT | Installed with Dagre; included in Dagre's ESM build |
 

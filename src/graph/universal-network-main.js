@@ -12,6 +12,7 @@ import { NETWORK_PULSE_DEFAULTS } from "../network-pulse-policy.js";
 import { getClientPointNdc } from "@rb/halo/src/pointer-coordinates.js";
 import { DEFAULT_SCENE_RIG_PITCH_CLAMP_EPSILON_RAD } from "@rb/halo/src/rig.js";
 import { wireSceneSelection } from "@rb/halo/src/navigation/index.js";
+import { bindHudXrSceneRay } from "./xr-scene-ray.js";
 import { clamp } from "@rb/halo/src/scalar-math.js";
 import { detectOculusBrowser } from "./boot.js";
 import {
@@ -1119,6 +1120,7 @@ export async function runUniversalNetworkScene(config) {
     return { id, distance: hit.distance };
   }
 
+  bindHudXrSceneRay(hudSystem, pickHitFromRay);
   const picking = wireSceneSelection({
     THREE,
     renderer,

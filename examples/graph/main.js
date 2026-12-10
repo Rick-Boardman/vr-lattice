@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createGraphSceneContext, resolveGraphPanelTheme, toCanonicalGraph } from "../../src/graph/index.js";
+import { bindHudXrSceneRay, createGraphSceneContext, resolveGraphPanelTheme, toCanonicalGraph } from "../../src/graph/index.js";
 import { buildNodeMeshFromSpec, buildEdgeLineFromSpec, createBillboardTextLabel, setGraphTroikaText } from "../../src/graph/graph-mesh-builders.js";
 import { renderHudFrame, startAnimationLoop } from "@rb/halo";
 import { wireSceneSelection } from "@rb/halo/src/navigation/scene-selection.js";
@@ -222,6 +222,10 @@ function hitFromRay() {
   const hit = raycaster.intersectObjects([...meshes.values()], false)[0];
   return hit ? { id: hit.object.userData.nodeId, distance: hit.distance, point: hit.point } : null;
 }
+bindHudXrSceneRay(hudSystem, (origin, direction) => {
+  raycaster.set(origin, direction);
+  return hitFromRay();
+});
 const selection = wireSceneSelection({
   THREE, renderer, camera, hudSystem, controllerRays: [ctx.controllers?.ray0, ctx.controllers?.ray1].filter(Boolean),
   getWorldControlsEnabled: ctx.getWorldControlsEnabled,
