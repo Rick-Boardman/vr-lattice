@@ -204,4 +204,5 @@ export { GRAPH_PANEL_THEMES, graphPanelTheme, installGraphPanelTheme } from "./p
 export { installGraphPanelThemeControl, resolveGraphPanelTheme, createGraphSettingsHotbarItem } from "./panel-theme-control.js";
 
 export { createInlineSceneEditor, createSceneEditGesture, pickGraphDesktopTextField, pickGraphSavedBodyScroll, attachGraphSavedBodyInput } from "./desktop-scene-interaction.js";
+export { bindHudXrSceneRay } from "./xr-scene-ray.js";
 export { createGraphAuthoringAdapter, createPassiveGraphInspector, resolveGraphInspectorFrame } from "./authoring-adapter.js";
