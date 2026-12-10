@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { renderHudFrame, startAnimationLoop } from "@rb/halo";
 import { wireSceneSelection } from "@rb/halo/src/navigation/scene-selection.js";
-import { bindHudXrSceneRay, createCardGraphScene, createGraphSceneContext } from "@rb/lattice";
+import { createCardGraphScene, createGraphSceneContext } from "@rb/lattice";
 
 const eye = new THREE.Vector3(0, 1.6, 0);
 const ctx = createGraphSceneContext({
@@ -53,7 +53,6 @@ function pickHitFromRay(origin, direction) {
   if (!hit) return null;
   return { id: hit.object.userData.id, distance: hit.distance, point: hit.point };
 }
-bindHudXrSceneRay(hudSystem, pickHitFromRay);
 let selectedId = null;
 const selection = wireSceneSelection({
   THREE, renderer, camera, hudSystem,
