@@ -1,6 +1,6 @@
 // Emulated headset (IWER): a card sphere's Enter VR opens an immersive-vr session, the cards keep
-// their desktop order without overlapping, and a card brought in front of the HUD takes the controller ray.
-// Not a physical headset.
+// their desktop order without overlapping, and a controller ray selects a world card through the
+// ordinary scene pick. Not a physical headset.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,7 +80,7 @@ try {
   const after = await page.evaluate(() => globalThis.__latticeHeadset.renderer.xr.isPresenting);
   assert.equal(after, false);
   assert.deepEqual(errors, [], errors.join("\n"));
-  console.log("PASS emulated headset: session, card order, no overlap, forward card takes the ray");
+  console.log("PASS emulated headset: session, card order, no overlap, controller selects the world card");
 } finally {
   await browser.close();
   server.close();

@@ -79,7 +79,7 @@ import map; bundlers resolve package imports normally. Keep one Three.js instanc
 
 The package entry point is `@rb/lattice`; `/graph`, `/mermaid`, and documented
 `/src/` subpaths are also available. Halo, Three.js 0.185.1, and Troika
-are application-provided peers. Lattice 0.3.11 is tested with Halo 0.3.18 and
+are application-provided peers. Lattice 0.3.12 is tested with Halo 0.3.18 and
 requires WebGL 2. The Halo peer range remains `^0.3.4`. Browser applications consume the installed source
 package through an import map; see [Browser distribution](docs/browser-distribution.md).
 
@@ -168,10 +168,9 @@ source holds one raise and the highest wins. In the sphere layout (a headset),
 `setNodeFocus(id, { distance, scale })` brings a card toward the sphere's center
 along its own direction and keeps it there, drags included, until
 `setNodeFocus(id, null)`; `getNodeFocus(id)` reads it and the flat layout ignores it.
-On Halo 0.3.18 and later, pass the same ray the host uses for selection to
-`bindHudXrSceneRay(hudSystem, pickHitFromRay)` so a controller ray that meets
-that nearer card is left to the scene. Older Halo builds have no such hook and
-the call does nothing.
+Controller rays select world objects on the ordinary scene path (`wireSceneSelection`
+with `pickHitFromRay`). From Halo 0.3.19 the headset HUD stays on its own sphere and
+in front of the world, and a ray that hits a panel stays with that panel.
 Use `createPassiveGraphInspector` with the same gesture and
 current-selection checks. `resolveGraphInspectorFrame` shares physical docking;
 choose explicitly whether the anchor itself should be avoided if no pointer
