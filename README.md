@@ -58,11 +58,12 @@ diagram.setLayoutMode("sphere"); // or "flat"
 // When removing the diagram: diagram.dispose().
 ```
 
-Support is deliberately narrower than Mermaid itself: `flowchart TB`, `TD`, and
-`LR`, common node declarations, labeled links, and simple chains. The renderer
-uses Lattice's card presentation and shape-based accent colors. Mermaid themes,
-subgraphs, other diagram families, and exact Mermaid shape reproduction are not
-provided by this adapter.
+Support covers `flowchart` directions `TB`, `TD`, `BT`, `LR`, and `RL`, the
+common node shapes, labeled links, chains, fan-in and fan-out, subgraphs, and
+`fill` / `stroke` styling. The parser reports a diagnostic for each line it
+skips or only partly applies. The renderer uses Lattice's card presentation
+and shape-based accent colors. Mermaid themes, other diagram families, and
+exact Mermaid shape silhouettes are not provided by this adapter.
 
 See the **[Mermaid guide](docs/mermaid.md)** for the syntax matrix, Markdown
 loading, complete scene integration, layout behavior, picking, and limitations.
@@ -79,7 +80,7 @@ import map; bundlers resolve package imports normally. Keep one Three.js instanc
 
 The package entry point is `@rb/lattice`; `/graph`, `/mermaid`, and documented
 `/src/` subpaths are also available. Halo, Three.js 0.185.1, and Troika
-are application-provided peers. Lattice 0.3.12 is tested with Halo 0.3.18 and
+are application-provided peers. Lattice 0.3.13 is tested with Halo 0.3.18 and
 requires WebGL 2. The Halo peer range remains `^0.3.4`. Browser applications consume the installed source
 package through an import map; see [Browser distribution](docs/browser-distribution.md).
 

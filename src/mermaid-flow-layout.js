@@ -28,9 +28,21 @@ const SIDE_BAND_GAP_MULTIPLE = 1.75;
  */
 const SIDE_BAND_MINOR_SPACING = 0.95;
 
+function flowDirection(direction) {
+  const normalized = String(direction ?? "TB").trim().toUpperCase();
+  if (normalized === "TD") return "TB";
+  if (normalized === "BT" || normalized === "LR" || normalized === "RL" || normalized === "TB") return normalized;
+  return "TB";
+}
+
+function isHorizontalFlow(direction) {
+  return direction === "LR" || direction === "RL";
+}
+
 /**
  * Purpose: Compute absolute (x, z) positions for each node in a parsed Mermaid flowchart using topological layering and barycenter heuristic ordering.
- * @param {{ direction: "TB" | "LR", nodes: Array<{ id: string }>, edges: Array<{ from: string, to: string, layoutIgnore: boolean }> }} parsed Parsed flowchart model from `parseMermaidFlowchart`.
+ * BT and RL are laid out in the forward direction and then reflected, so the first rank sits at the bottom or on the right.
+ * @param {{ direction: "TB" | "TD" | "BT" | "LR" | "RL", nodes: Array<{ id: string }>, edges: Array<{ from: string, to: string, layoutIgnore: boolean }> }} parsed Parsed flowchart model from `parseMermaidFlowchart`.
  * @param {object} [config] Optional layout configuration.
  * @param {number} [config.nodeW=1.8] Node width (X extent for TB, major step for LR).
  * @param {number} [config.nodeD=1.1] Node depth (Z extent for TB, minor step for LR).
@@ -48,7 +60,10 @@ export function layoutFlow(
     marginMinor = 1.0,
   } = {}
 ) {
-  const { direction, nodes, edges } = parsed;
+  const direction = flowDirection(parsed?.direction);
+  const nodes = Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+  const edges = Array.isArray(parsed?.edges) ? parsed.edges : [];
+  const horizontal = isHorizontalFlow(direction);
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const indeg = new Map(nodes.map((n) => [n.id, 0]));
@@ -182,8 +197,8 @@ export function layoutFlow(
   const pos = new Map();
   // Spacing is derived from the largest node footprint so nodes never overlap.
   // Major axis advances layers; minor axis spreads nodes within a layer.
-  const gapMajor = (direction === "LR" ? nodeW : nodeD) + marginMajor;
-  const gapMinor = (direction === "LR" ? nodeD : nodeW) + marginMinor;
+  const gapMajor = (horizontal ? nodeW : nodeD) + marginMajor;
+  const gapMinor = (horizontal ? nodeD : nodeW) + marginMinor;
 
   // Side band sits to the left of the widest layer.
   const maxLayerCount = Math.max(1, ...columns.map((c) => (Array.isArray(c) ? c.length : 0)));
@@ -198,11 +213,10 @@ export function layoutFlow(
       const minor = (i - (nCount - 1) / 2) * gapMinor;
       const major = l * gapMajor;
 
-      if (direction === "LR") {
+      if (horizontal) {
         pos.set(id, { x: major, z: minor });
       } else {
-        // TB
-        // Increase layer index should move the flow forward (toward the viewer in our default framing).
+        // TB / BT. Increase layer index moves the flow forward before a BT reflection.
         pos.set(id, { x: minor, z: major });
       }
     }
@@ -216,14 +230,23 @@ export function layoutFlow(
         const minor = (i - (side.length - 1) / 2) * (gapMinor * SIDE_BAND_MINOR_SPACING);
         const major = l * gapMajor;
 
-        if (direction === "LR") {
-          // For LR, side band goes "up" (negative Z) relative to main band.
+        if (horizontal) {
+          // For LR / RL, side band goes "up" (negative Z) relative to main band.
           pos.set(id, { x: major, z: minor - sideBandMajorOffset });
         } else {
-          // For TB, side band goes to the left (negative X) relative to main band.
+          // For TB / BT, side band goes to the left (negative X) relative to main band.
           pos.set(id, { x: minor - sideBandMajorOffset, z: major });
         }
       }
+    }
+  }
+
+  // Forward layout puts later ranks on the positive major axis. Bottom-to-top and
+  // right-to-left keep that packing, then mirror the major axis around zero.
+  if (direction === "BT" || direction === "RL") {
+    for (const position of pos.values()) {
+      if (horizontal) position.x = -position.x;
+      else position.z = -position.z;
     }
   }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCardGraphScene } from "./graph/card-graph-scene.js";
-import { layoutFlow } from "./mermaid-flow-layout.js";
+import { layoutFlowWithClusters } from "./mermaid-flow-cluster-layout.js";
 
 export { parseMermaidFlowchart } from "./mermaid-flow-parser.js";
 
@@ -9,7 +9,7 @@ export { parseMermaidFlowchart } from "./mermaid-flow-parser.js";
  * @param {object} [options] Renderer inputs.
  * @param {object} [options.THREE] Three.js namespace used to allocate meshes, vectors, and materials.
  * @param {{ add: (object: unknown) => void, remove?: (object: unknown) => void }} [options.parent] Parent object that receives the rendered flowchart group.
- * @param {{ direction: "TB" | "LR", nodes: Array<{ id: string, label: string, shape: string }>, edges: Array<{ from: string, to: string, label: string, style: string }> }} [options.parsed] Parsed Mermaid flowchart model produced by parseMermaidFlowchart.
+ * @param {{ direction: "TB" | "BT" | "LR" | "RL", nodes: Array<{ id: string, label: string, shape: string, fillColor?: number, strokeColor?: number, clusterPath?: string[] }>, edges: Array<{ from: string, to: string, label: string, style: string }>, clusters?: Array<{ id: string, parentId?: string | null, direction?: string | null }> }} [options.parsed] Parsed Mermaid flowchart model produced by parseMermaidFlowchart.
  * @returns {{ group: unknown, nodeMeshes: Map<string, unknown>, getFlatBounds: (targetBox?: unknown) => unknown, setLayoutMode: (nextMode: string) => void, update: (dt?: number) => void, dispose: () => void }} Rendered flowchart controller exposing the shared graph scene helpers and disposal hook.
  * Side effects: allocates shared card-scene objects, adds them to the supplied parent, and disposes them when `dispose()` is called.
  */
@@ -24,6 +24,9 @@ export function renderMermaidFlowchart3d({ THREE, parent, parsed } = {}) {
       label: node.label || node.id,
       shape: node.shape,
       kind: node.shape,
+      fillColor: node.fillColor,
+      strokeColor: node.strokeColor,
+      clusterPath: node.clusterPath,
     })),
     edges: parsed.edges.map((edge) => ({
       fromId: edge.from,
@@ -35,7 +38,7 @@ export function renderMermaidFlowchart3d({ THREE, parent, parsed } = {}) {
   };
 
   const flatPositions = new Map();
-  const layoutPositions = layoutFlow(parsed, {
+  const layoutPositions = layoutFlowWithClusters(parsed, {
     nodeW: 4.8,
     nodeD: 2.4,
     marginMajor: 2.2,
@@ -60,9 +63,9 @@ export function renderMermaidFlowchart3d({ THREE, parent, parsed } = {}) {
     getNodeTitle: (node) => node.label,
     getNodeSubtitle: (node) => String(node.shape || "mermaid").toUpperCase(),
     getNodeBadge: () => null,
-    getNodeAccentColor: (node) => shapeAccentColor(node.shape),
-    getNodeBodyColor: () => 0x15202f,
-    getNodeBorderColor: (node) => shapeAccentColor(node.shape),
+    getNodeAccentColor: (node) => nodeColor(node.fillColor, shapeAccentColor(node.shape)),
+    getNodeBodyColor: (node) => nodeColor(node.fillColor, 0x15202f),
+    getNodeBorderColor: (node) => nodeColor(node.strokeColor, nodeColor(node.fillColor, shapeAccentColor(node.shape))),
     getEdgeColor: (edge) => edge.style === "dash" ? 0xe2bd57 : 0x84a8cf,
     getEdgeOpacity: () => 0.9,
     getEdgeLabel: (edge) => edge.label || null,
@@ -84,11 +87,17 @@ export function renderMermaidFlowchart3d({ THREE, parent, parsed } = {}) {
   };
 }
 
+function nodeColor(value, fallback) {
+  return Number.isFinite(value) ? value : fallback;
+}
+
 function shapeAccentColor(shape) {
   const kind = String(shape || "rect").toLowerCase();
-  if (kind === "diamond") return 0xe2bd57;
-  if (kind === "circle") return 0x8ed0b3;
-  if (kind === "round") return 0x70aef4;
-  if (kind === "db") return 0xb88df2;
+  if (kind === "diamond" || kind === "hexagon") return 0xe2bd57;
+  if (kind === "circle" || kind === "double-circle") return 0x8ed0b3;
+  if (kind === "round" || kind === "stadium" || kind === "pill") return 0x70aef4;
+  if (kind === "db" || kind === "cylinder") return 0xb88df2;
+  if (kind === "subroutine") return 0x6fbfc8;
+  if (kind === "parallelogram" || kind === "parallelogram-alt" || kind === "trapezoid" || kind === "trapezoid-alt" || kind === "asymmetric") return 0xd39a62;
   return 0x7e9fc1;
 }

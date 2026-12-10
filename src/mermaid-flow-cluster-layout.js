@@ -56,6 +56,16 @@ function coerceDirection(value, fallback = "TB") {
   return fallback;
 }
 
+function isHorizontalDirection(direction) {
+  const normalized = coerceDirection(direction);
+  return normalized === "LR" || normalized === "RL";
+}
+
+function isReversedDirection(direction) {
+  const normalized = coerceDirection(direction);
+  return normalized === "BT" || normalized === "RL";
+}
+
 function normalizeClusterPath(path) {
   if (Array.isArray(path)) {
     return path
@@ -91,21 +101,21 @@ function resolveDirectChildItemId(node, containerId) {
 }
 
 function itemMajorSpan(item, direction) {
-  return coerceDirection(direction) === "LR" ? Number(item?.width ?? 0) : Number(item?.height ?? 0);
+  return isHorizontalDirection(direction) ? Number(item?.width ?? 0) : Number(item?.height ?? 0);
 }
 
 function itemMinorSpan(item, direction) {
-  return coerceDirection(direction) === "LR" ? Number(item?.height ?? 0) : Number(item?.width ?? 0);
+  return isHorizontalDirection(direction) ? Number(item?.height ?? 0) : Number(item?.width ?? 0);
 }
 
 function resolveLayoutMajorValue(position, direction) {
-  return coerceDirection(direction) === "LR"
+  return isHorizontalDirection(direction)
     ? Number(position?.x ?? 0)
     : Number(position?.z ?? 0);
 }
 
 function resolveLayoutMinorValue(position, direction) {
-  return coerceDirection(direction) === "LR"
+  return isHorizontalDirection(direction)
     ? Number(position?.z ?? 0)
     : Number(position?.x ?? 0);
 }
@@ -126,7 +136,7 @@ function countLayoutRankViolations(positions, edges, direction) {
 
 function resolveBoundsMajorRange(bounds, direction) {
   const normalizedDirection = coerceDirection(direction);
-  return normalizedDirection === "LR"
+  return isHorizontalDirection(normalizedDirection)
     ? {
       min: Number(bounds?.minX ?? 0),
       max: Number(bounds?.maxX ?? 0),
@@ -139,7 +149,7 @@ function resolveBoundsMajorRange(bounds, direction) {
 
 function resolveBoundsMinorRange(bounds, direction) {
   const normalizedDirection = coerceDirection(direction);
-  return normalizedDirection === "LR"
+  return isHorizontalDirection(normalizedDirection)
     ? {
       min: Number(bounds?.minZ ?? 0),
       max: Number(bounds?.maxZ ?? 0),
@@ -181,7 +191,7 @@ function layoutVariableItems(items, edges, direction, {
   const layoutSuccs = new Map(Array.from(byId.keys(), (id) => [id, []]));
   const sideNeighbors = new Map(Array.from(byId.keys(), (id) => [id, new Set()]));
   const normalizedDirection = coerceDirection(direction);
-  const rankDirection = normalizedDirection === "LR" ? "LR" : "TB";
+  const rankDirection = isHorizontalDirection(normalizedDirection) ? "LR" : "TB";
 
   for (const edge of Array.isArray(edges) ? edges : []) {
     if (!edge || !byId.has(edge.from) || !byId.has(edge.to)) continue;
@@ -529,7 +539,7 @@ function mergeLayoutAxes(majorAxisLayout, minorAxisLayout, direction, nodeIds = 
   for (const nodeId of resolvedNodeIds) {
     const majorPosition = majorAxisLayout.get(nodeId) ?? minorAxisLayout.get(nodeId) ?? { x: 0, z: 0 };
     const minorPosition = minorAxisLayout.get(nodeId) ?? majorAxisLayout.get(nodeId) ?? { x: 0, z: 0 };
-    if (normalizedDirection === "LR") {
+    if (isHorizontalDirection(normalizedDirection)) {
       merged.set(nodeId, {
         x: Number(majorPosition?.x ?? 0),
         z: Number(minorPosition?.z ?? 0),
@@ -688,7 +698,7 @@ function packConnectedItemsAlongMajorAxis(basePositions, context, rootDirection,
     for (const nodeId of nodeIds) {
       const position = positions.get(String(nodeId ?? "").trim());
       if (!position) continue;
-      if (normalizedDirection === "LR") {
+      if (isHorizontalDirection(normalizedDirection)) {
         position.x += delta;
         continue;
       }
@@ -1006,7 +1016,7 @@ function separateClusterSiblings(basePositions, context, rootDirection, {
     for (const nodeId of nodeIds) {
       const position = positions.get(String(nodeId ?? "").trim());
       if (!position) continue;
-      if (normalizedDirection === "LR") {
+      if (isHorizontalDirection(normalizedDirection)) {
         position.z += delta;
         continue;
       }
@@ -1120,8 +1130,73 @@ function separateClusterSiblings(basePositions, context, rootDirection, {
   return positions;
 }
 
+function applyContainerDirectionReversals(positions, context, rootDirection) {
+  const next = new Map(Array.from(positions.entries(), ([nodeId, position]) => [
+    nodeId,
+    { x: Number(position?.x ?? 0), z: Number(position?.z ?? 0) },
+  ]));
+  const clusterNodeIdsById = buildClusterNodeIdsById(context);
+
+  const majorCenter = (nodeIds, direction) => {
+    const values = [];
+    for (const nodeId of nodeIds) {
+      const position = next.get(nodeId);
+      if (!position) continue;
+      values.push(isHorizontalDirection(direction) ? position.x : position.z);
+    }
+    if (!values.length) return null;
+    return (Math.min(...values) + Math.max(...values)) / 2;
+  };
+
+  const shiftNodes = (nodeIds, direction, delta) => {
+    if (Math.abs(delta) <= 1e-6) return;
+    const horizontal = isHorizontalDirection(direction);
+    for (const nodeId of nodeIds) {
+      const position = next.get(nodeId);
+      if (!position) continue;
+      if (horizontal) position.x += delta;
+      else position.z += delta;
+    }
+  };
+
+  const visit = (containerId, inheritedDirection) => {
+    const cluster = containerId == null ? null : context.clusterById.get(String(containerId));
+    const containerDirection = cluster?.direction
+      ? coerceDirection(cluster.direction, inheritedDirection)
+      : coerceDirection(inheritedDirection);
+    const childClusterIds = context.childClustersByParent.get(resolveContainerKey(containerId)) ?? [];
+    for (const childClusterId of childClusterIds) {
+      const child = context.clusterById.get(childClusterId);
+      visit(childClusterId, child?.direction ?? containerDirection);
+    }
+    if (!isReversedDirection(containerDirection)) return;
+
+    const items = [];
+    for (const childClusterId of childClusterIds) {
+      const nodeIds = clusterNodeIdsById.get(childClusterId) ?? [];
+      if (nodeIds.length) items.push(nodeIds);
+    }
+    for (const nodeId of context.directNodeIdsByParent.get(resolveContainerKey(containerId)) ?? []) {
+      if (next.has(nodeId)) items.push([nodeId]);
+    }
+    const centers = items.map((nodeIds) => majorCenter(nodeIds, containerDirection));
+    const finite = centers.filter((value) => value != null);
+    if (finite.length < 2) return;
+    const origin = finite.reduce((sum, value) => sum + value, 0) / finite.length;
+    items.forEach((nodeIds, index) => {
+      const center = centers[index];
+      if (center == null) return;
+      shiftNodes(nodeIds, containerDirection, 2 * (origin - center));
+    });
+  };
+
+  visit(null, coerceDirection(rootDirection));
+  return next;
+}
+
 /**
  * Purpose: Compute flowchart positions while respecting Mermaid subgraph clusters and nested cluster directions.
+ * Reversed directions (BT, RL) are packed with the flow moving toward positive major, then reflected per container.
  * @param {{ direction: "TB" | "TD" | "BT" | "LR" | "RL", nodes: Array<{ id: string, clusterPath?: Array<string> }>, edges: Array<{ from: string, to: string, layoutIgnore: boolean }>, clusters?: Array<{ id: string, parentId?: string | null, direction?: string | null, label?: string }> }} parsed Parsed Mermaid model.
  * @param {{ nodeW?: number, nodeD?: number, marginMajor?: number, marginMinor?: number, clusterPaddingX?: number, clusterPaddingZ?: number, clusterLabelBand?: number }} [config] Optional sizing configuration.
  * @returns {Map<string, { x: number, z: number }>} Node positions keyed by Mermaid node id.
@@ -1138,11 +1213,20 @@ export function layoutFlowWithClusters(parsed, {
   const normalizedDirection = coerceDirection(parsed?.direction ?? "TB");
   const context = buildClusterLayoutContext(parsed);
   if (!context.clusterById.size) {
-    return new Map();
+    return layoutFlow({
+      direction: normalizedDirection,
+      nodes: Array.isArray(parsed?.nodes) ? parsed.nodes : [],
+      edges: Array.isArray(parsed?.edges) ? parsed.edges : [],
+    }, {
+      nodeW,
+      nodeD,
+      marginMajor,
+      marginMinor,
+    });
   }
 
   const fallbackLayout = layoutFlow({
-    direction: normalizedDirection === "LR" ? "LR" : "TB",
+    direction: isHorizontalDirection(normalizedDirection) ? "LR" : "TB",
     nodes: Array.isArray(parsed?.nodes) ? parsed.nodes.map((node) => ({ id: node.id })) : [],
     edges: Array.isArray(parsed?.edges)
       ? parsed.edges.map((edge) => ({
@@ -1307,12 +1391,12 @@ export function layoutFlowWithClusters(parsed, {
     clusterLabelBand,
   });
 
-  return separateClusterSiblings(majorPackedLayout, context, normalizedDirection, {
+  return applyContainerDirectionReversals(separateClusterSiblings(majorPackedLayout, context, normalizedDirection, {
     nodeW,
     nodeD,
     marginMinor,
     clusterPaddingX,
     clusterPaddingZ,
     clusterLabelBand,
-  });
+  }), context, normalizedDirection);
 }
