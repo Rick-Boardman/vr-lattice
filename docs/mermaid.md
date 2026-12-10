@@ -30,39 +30,70 @@ the main flow's layer order.
 
 ## Supported syntax
 
-Put a `flowchart` header on the first non-empty line. Write each declaration or
-edge on its own line; place comments below the header. Keep IDs to letters,
-digits, underscores, and hyphens. Labels are plain text.
+Put a `flowchart` header on the first non-empty line that is not a `%%` comment.
+A comment before the header is ignored and does not hide the direction. Write
+statements on their own lines, or separate several statements on one line with
+semicolons. Keep IDs to letters, digits, underscores, and hyphens. Labels are
+plain text; one layer of matching quotes is removed.
 
 | Source | Parsed behavior |
 | --- | --- |
 | `flowchart TB` or `flowchart TD` | Top-to-bottom; `TD` normalizes to `TB` |
+| `flowchart BT` | Bottom-to-top |
 | `flowchart LR` | Left-to-right |
+| `flowchart RL` | Right-to-left |
+| `flowchart` | No direction; defaults to `TB` and reports a warning |
 | `A` | Node with ID and default label `A` |
 | `A[Task]`, `A["Task"]` | Label with shape metadata `rect` |
 | `A(Review)` | Label with shape metadata `round` |
+| `A([Stadium])` | Label with shape metadata `stadium` |
+| `A[[Subroutine]]` | Label with shape metadata `subroutine` |
 | `A((Start))` | Label with shape metadata `circle` |
+| `A(((Double)))` | Label with shape metadata `double-circle` |
 | `A{Ready?}` | Label with shape metadata `diamond` |
-| `A[("Artifacts")]` | Quoted database shorthand, shape metadata `db` |
+| `A{{Hexagon}}` | Label with shape metadata `hexagon` |
+| `A[(Database)]`, `A[("Artifacts")]` | Database shorthand, shape metadata `db` |
+| `A[/Review/]` | Label with shape metadata `parallelogram` |
+| `A[\Review\]` | Label with shape metadata `parallelogram-alt` |
+| `A[/Review\]` | Label with shape metadata `trapezoid` |
+| `A[\Review/]` | Label with shape metadata `trapezoid-alt` |
+| `A>Flag]` | Label with shape metadata `asymmetric` |
 | `A --> B` | Arrow, participates in main flow layout |
 | `A -->\|Approved\| B` | Arrow with a label |
 | `A -- Approved --> B` | Alternate arrow-label syntax |
-| `A --- B` | Plain line, excluded from main flow layering |
-| `A -.-> B` | Dashed connection, excluded from main flow layering |
+| `A --- B`, `A -- note --- B` | Plain line, excluded from main flow layering |
+| `A -.-> B`, `A -. note .-> B` | Dashed connection, excluded from main flow layering |
 | `A <--> B` | Two opposite `line` records, excluded from main flow layering |
-| `A --> B --> C` | Simple unlabeled chain |
+| `A --> B --> C` | Chain, including a label on any step |
+| `A & B --> C`, `A --> B & C` | Fan-in or fan-out; every left node connects to every right node |
+| `subgraph id[Label]` … `end` | Cluster `id` with that label; nodes inside get `clusterPath` |
+| `direction BT` inside a subgraph | That cluster's layout direction |
+| `classDef name fill:#fff,stroke:#333` | Class colors; `fill` and `stroke` map onto the node |
+| `class A,B name`, `A:::name` | Apply a class; `classDef default` applies to every node |
+| `style A fill:#fff,stroke:#333` | Inline colors; these override classes |
 | `%% explanation` | Whole-line comment |
 
-Pipe labels also work with `---`, `-.->`, and `<-->` on a single connection.
-Write labeled connections on separate lines rather than inside a chain.
-Bare references reuse a previously declared node's label and shape metadata.
+Pipe labels also work with `---`, `-.->`, and `<-->`. A bare reference reuses a
+previously declared node's label and shape. The first explicit label stays; a
+later explicit shape replaces the shape. A node belongs to the subgraph that
+first mentions it. `fill` and `stroke` accept `#rgb`, `#rrggbb`, `rgb()`,
+`hsl()`, and common color names. Any other style property, such as
+`stroke-width` or text `color`, is skipped and reported.
+
+Subgraph ids and node ids are separate. Nest subgraphs by putting one `subgraph`
+block inside another; `clusterPath` lists ids from the outside in. `direction`
+on its own line applies only inside a subgraph. The card renderer uses cluster
+membership for layout and does not draw a box around the cluster.
 
 The shape column describes **parser metadata**. The convenience renderer draws
 all these nodes as cards, using the shape name as a subtitle and a different
-accent color: rectangle gray-blue, rounded blue, circle green, diamond gold,
-and database purple. It does not draw Mermaid's circle, cylinder, or diamond
-silhouettes. A bidirectional source link becomes two plain render connections;
-it is not a promise of Mermaid-style arrowheads at both ends.
+accent color: rectangle gray-blue, rounded and stadium blue, circle and double
+circle green, diamond and hexagon gold, database purple, subroutine teal, and
+parallelogram, trapezoid, and asymmetric shapes copper. A `fill` color replaces
+the card accent and body; a `stroke` color replaces the border. The renderer
+does not draw Mermaid's circle, cylinder, or diamond silhouettes. A
+bidirectional source link becomes two plain render connections; it is not a
+promise of Mermaid-style arrowheads at both ends.
 
 ## Render in a scene
 
@@ -168,15 +199,37 @@ All four functions below are exported by `@rb/lattice/mermaid`.
 
 | Function | Result |
 | --- | --- |
-| `parseMermaidFlowchart(source)` | `{ direction, nodes, edges }`; synchronous, no rendering or network |
+| `parseMermaidFlowchart(source)` | `{ direction, nodes, edges, clusters, diagnostics }`; synchronous, no rendering or network |
 | `renderMermaidFlowchart3d({ THREE, parent, parsed })` | Adds a diagram group to `parent`; returns the controller below |
 | `extractFirstMermaidBlock(markdownText)` | First Mermaid code block's contents, or `null` |
 | `fetchMermaidSourceText(url, { cache = "no-store" } = {})` | Promise of fetched text |
 
-Parsed nodes have `{ id, label, shape }`. Parsed edges have
-`{ from, to, label, style, layoutIgnore }`, where `style` is `arrow`, `line`,
-or `dash`. The Mermaid parsed model differs from the generic canonical graph
-model; pass it directly to the Mermaid renderer.
+`direction` is `TB`, `BT`, `LR`, or `RL` (`TD` is returned as `TB`). Parsed nodes
+have `{ id, label, shape, clusterPath }` plus `fillColor` and `strokeColor`
+when a class or style set them. Those colors are numbers such as `0xff8800`.
+`clusterPath` is the subgraph ids from the outside in, or `[]` at the root.
+Parsed edges have `{ from, to, label, style, layoutIgnore }`, where `style` is
+`arrow`, `line`, or `dash`. Clusters have `{ id, label, parentId, direction }`.
+`parentId` and `direction` are `null` when the diagram does not set them.
+
+Each diagnostic is `{ line, column, message, severity }`. `line` and `column`
+are 1-based positions in the source. `severity` is `error` when that statement
+was not imported, and `warning` when Lattice imported it without one part or
+recognized a feature it does not apply. A successful return can still contain
+diagnostics. Parsing throws the historical "No nodes parsed" error only when
+the source produces no nodes; that error object also has a `diagnostics` array.
+
+```js
+const parsed = parseMermaidFlowchart(source);
+for (const diagnostic of parsed.diagnostics) {
+  console.warn(`${diagnostic.severity} ${diagnostic.line}:${diagnostic.column} ${diagnostic.message}`);
+}
+```
+
+The Mermaid parsed model differs from the generic canonical graph model; pass
+it directly to the Mermaid renderer. Existing callers that read `direction`,
+`nodes`, and `edges` keep working. `clusters` and `diagnostics` are added
+fields, and node records gain `clusterPath` plus optional colors.
 
 | Controller member | Use |
 | --- | --- |
@@ -211,30 +264,40 @@ mode. Use lower-level graph helpers when you need custom presentation or layout.
 - Nodes connected only by non-flow links are placed in a side band near their
   neighbors. Disconnected nodes and cycles are accepted; cyclic nodes left
   unlayered fall back to layer zero, so inspect dense or cyclic layouts.
-- The Mermaid adapter uses Lattice's own `layoutFlow`, not Mermaid's SVG layout
-  or the Dagre layout used elsewhere in Lattice. Positions need not match a
-  Mermaid preview.
+- `BT` and `RL` use the same layering as `TB` and `LR`, then mirror the flow
+  so the first rank sits at the bottom or on the right. A `direction` inside a
+  subgraph mirrors that cluster only.
+- Subgraphs are Lattice clusters. Nodes in a cluster are packed together, and a
+  nested cluster keeps its own direction. The rendered cards do not include a
+  cluster frame or cluster title.
+- Diagrams without clusters are positioned by `layoutFlow`. Diagrams with
+  clusters are positioned by `layoutFlowWithClusters`. Positions need not match
+  a Mermaid preview.
 - There is no fixed graph-size limit in this adapter. Rendering and label costs
   grow with the diagram; measure on your target browser/headset. No maximum
   comfortable diagram size or physical-headset performance is established here.
 
-Not supported as Mermaid features: sequence/class/state/ER/Gantt/pie and other
-diagram families; subgraphs and nesting; `graph` headers; `RL`/`BT` directions;
-class/style/linkStyle directives and themes; click callbacks; rich HTML or
-Markdown labels; the full shape catalog; semicolon-separated statements;
-branch shorthand such as `A & B --> C`; and labeled multi-edge chains.
-The quoted database form above is recognized; `A[(Database)]` without quotes
-is treated as an ordinary rectangle label by the current parser.
+Not supported as Mermaid features: sequence, class, state, ER, Gantt, pie, and
+other diagram families; `graph` headers; `click` callbacks; `linkStyle`;
+`accTitle` and `accDescr`; init directives and themes; rich HTML or Markdown
+labels; style properties other than `fill` and `stroke`; the newer
+`A@{ shape: rect }` shape syntax; and edge operators outside the table above,
+such as `==>`, `o-->`, and `<--`.
 
-Unsupported text may be ignored **or misinterpreted as nodes**, rather than
-producing a diagnostic. Parsing throws if it finds no nodes, but success does
-not certify that the entire source was understood. Check parsed IDs, labels,
-edge counts, and directions when importing an existing diagram or accepting
-AI-generated text. Keep the supported header first: a comment before it prevents
-the current header scan from reading the requested direction.
+A `graph` header does not set the direction. The following flowchart statements
+are still imported, and the header is reported. A line that is some other
+diagram type stops the import at that line, so its text is not turned into
+nodes. HTML and Markdown in a label are kept as plain text and reported.
+`click`, `linkStyle`, `accTitle`, `accDescr`, and init directives are reported
+and do not create nodes.
+
+Every line that is skipped or only partly applied adds a diagnostic, as
+described above. Check `diagnostics` when importing an existing diagram or
+accepting AI-generated text. Parsing still throws if it finds no nodes.
 
 For Mermaid's broader language, see its
 [official flowchart syntax](https://github.com/mermaid-js/mermaid/blob/develop/packages/mermaid/src/docs/syntax/flowchart.md).
 Lattice's supported subset is the matrix above. Implementation references:
 [parser](../src/mermaid-flow-parser.js), [layout](../src/mermaid-flow-layout.js),
+[cluster layout](../src/mermaid-flow-cluster-layout.js),
 [renderer](../src/mermaid-flow-3d.js), and [source helpers](../src/mermaid/source.js).
