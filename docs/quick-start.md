@@ -126,3 +126,16 @@ a host can request `getBodyScrollTarget(nodeId)` to obtain its card-local rail
 bounds, scroll position and thumb fraction. Route wheel scrolling through
 `scrollBy` (fractions of one body height) or rail dragging through `scrollTo`
 (0 to 1). Selection, graph positions, and the underlying text are unchanged.
+
+### Rows at a card
+
+A host that keeps things at each card (a board's tickets at a workflow stage) passes
+`getNodeItems(node)`, answering `[{ id, label, text, detail, color, highlight, dim }]` or null.
+A card with rows shows them in place of its body text, one line each: a dot and the detail
+in `color`, the bold `label`, then `text`, the `detail` at the right. `highlight` rings a row and
+`dim` fades it. Rows that do not fit end with a line such as `3 above · +6 more · scroll`.
+`getNodeItemAt(nodeId, uv)` names the row under a hit (`{ id }`, or `{ more: true }` for that
+line), from the hit's panel UV, in flat and spherical layouts alike. `scrollNodeItems(nodeId, rows)`
+scrolls by whole rows, `revealNodeItem(nodeId, id)` scrolls one into view, and
+`getNodeItemsView(nodeId)` reports `{ total, offset, visible, more }`. Call `syncNode` after the
+host's rows change.

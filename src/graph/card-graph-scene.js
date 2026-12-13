@@ -84,6 +84,7 @@ import {
  *   getNodeSubtitle?: (node: object) => string | null,
  *   getNodeBodyText?: (node: object) => string,
  *   getNodeBodyStrip?: (node: object) => { label?: string, detail?: string, value?: number, color?: number | string, backgroundColor?: number | string } | null,
+ *   getNodeItems?: (node: object) => Array<{ id: string, label?: string, text?: string, detail?: string, color?: number | string, highlight?: boolean, dim?: boolean }> | null,
  *   getNodeBadge?: (node: object) => string | null,
  *   getNodeAccentColor?: (node: object) => number | string,
  *   getNodeBodyColor?: (node: object) => number | string,
@@ -352,6 +353,11 @@ export function projectPlanarGraphPositionsToSphere({
  * @param {(node: object) => string} [options.getNodeSubtitle] Subtitle accessor.
  * @param {(node: object) => string} [options.getNodeBodyText] Body-text accessor for card nodes. Defaults to the subtitle accessor for backward compatibility.
  * @param {(node: object) => { label?: string, detail?: string, value?: number, color?: number | string, backgroundColor?: number | string } | null} [options.getNodeBodyStrip] Compact operational strip accessor rendered near the bottom of card bodies.
+ * @param {(node: object) => Array<{ id: string, label?: string, text?: string, detail?: string, color?: number | string, highlight?: boolean, dim?: boolean }> | null} [options.getNodeItems] Rows a host keeps at a card
+ *   (a board's tickets at a workflow stage). When a card has any, they replace its body text: one line each, a status dot
+ *   and the detail in `color`, the bold `label` then `text`, the `detail` at the right. `highlight` rings a row, `dim`
+ *   fades it. Rows that do not fit scroll (scrollNodeItems), and the last line says how many more there are.
+ *   getNodeItemAt names the row under a hit, revealNodeItem scrolls one into view.
  * @param {(node: object) => string | null} [options.getNodeBadge] Badge accessor.
  * @param {(node: object) => number | string} [options.getNodeAccentColor] Accent/header color accessor.
  * @param {(node: object) => number | string} [options.getNodeBodyColor] Body fill color accessor.
@@ -394,6 +400,7 @@ export function createCardGraphScene({
   getNodeSubtitle = (node) => String(node?.connector ?? node?.type ?? node?.kind ?? ""),
   getNodeBodyText = (node) => String(getNodeSubtitle(node) ?? ""),
   getNodeBodyStrip = () => null,
+  getNodeItems = () => null,
   getNodeBadge = (node) => String(node?.status ?? "").trim() || null,
   getNodeAccentColor = (node) => node?.accentColor ?? node?.color ?? 0x5f8fc9,
   getNodeBodyColor = () => 0x172232,
@@ -602,6 +609,7 @@ export function createCardGraphScene({
       getNodeSubtitle,
       getNodeBodyText,
       getNodeBodyStrip,
+      getNodeItems,
       getNodeBadge,
       getNodeAccentColor,
       getNodeBodyColor,
@@ -769,6 +777,46 @@ export function createCardGraphScene({
       thumbFraction: scroll.thumb.scale.y / scroll.track.scale.y,
       scrollBy: fraction => { scroll.offset = Math.max(0, Math.min(scroll.max, scroll.offset + fraction * (scroll.top - scroll.bottom))); paintBodyScroll(record); },
       scrollTo: fraction => { scroll.offset = Math.max(0, Math.min(1, fraction)) * scroll.max; paintBodyScroll(record); } };
+  }
+
+  // Which of a card's rows (getNodeItems) is at a hit on it: uv is the hit's panel coordinate (v = 1 at the top),
+  // the same in flat and spherical layouts. Answers { id } for a row, { more: true } for the "+N more" line, or null.
+  function getNodeItemAt(nodeId, uv) {
+    const rows = nodeRecords.get(String(nodeId ?? ""))?.itemRows;
+    if (!rows || !uv) return null;
+    const yPx = (1 - Number(uv.y)) * rows.canvasHeight;
+    const xPx = Number(uv.x) * rows.canvasWidth;
+    for (const slot of rows.slots) {
+      if (yPx >= slot.top && yPx < slot.top + slot.height && xPx >= slot.left && xPx <= slot.right) {
+        return slot.more ? { more: true } : { id: slot.id };
+      }
+    }
+    return null;
+  }
+
+  // Scrolls a card's rows by whole rows (positive: down). Returns whether they moved.
+  function scrollNodeItems(nodeId, rowCount) {
+    const record = nodeRecords.get(String(nodeId ?? ""));
+    const rows = record?.itemRows;
+    if (!rows) return false;
+    const next = Math.max(0, Math.min(rows.maxOffset, rows.offset + Math.trunc(Number(rowCount) || 0)));
+    if (next === rows.offset) return false;
+    record.itemOffset = next;
+    redrawNode(record);
+    return true;
+  }
+
+  // Scrolls a card's rows so the named one shows. Returns whether the card holds it.
+  function revealNodeItem(nodeId, itemId) {
+    const record = nodeRecords.get(String(nodeId ?? ""));
+    const rows = record?.itemRows;
+    const index = rows ? rows.ids.indexOf(String(itemId ?? "")) : -1;
+    if (index < 0) return false;
+    if (index < rows.offset || index >= rows.offset + rows.visible) {
+      record.itemOffset = Math.max(0, Math.min(rows.maxOffset, index - Math.floor(rows.visible / 2)));
+      redrawNode(record);
+    }
+    return true;
   }
 
   function isNodeFocused(nodeId) {
@@ -1488,6 +1536,7 @@ export function createCardGraphScene({
       getNodeSubtitle,
       getNodeBodyText,
       getNodeBodyStrip,
+      getNodeItems,
       getNodeBadge,
       getNodeAccentColor,
       getNodeBodyColor,
@@ -1769,6 +1818,13 @@ export function createCardGraphScene({
     getNodeMeshById,
     getBodyOverflowTarget,
     getBodyScrollTarget,
+    getNodeItemAt,
+    scrollNodeItems,
+    revealNodeItem,
+    getNodeItemsView: (nodeId) => {
+      const rows = nodeRecords.get(String(nodeId ?? ""))?.itemRows;
+      return rows ? { total: rows.total, offset: rows.offset, visible: rows.visible, more: rows.more } : null;
+    },
     bringNodeIdsToFront,
     setRaisedNode,
     setNodeFocus,
@@ -1849,6 +1905,7 @@ function createNodeRecord({
   getNodeSubtitle,
   getNodeBodyText,
   getNodeBodyStrip,
+  getNodeItems,
   getNodeBadge,
   getNodeAccentColor,
   getNodeBodyColor,
@@ -1964,6 +2021,7 @@ function createNodeRecord({
   const record = {
     node,
     THREE,
+    Text,
     enableSavedBodyScroll,
     appearance,
     root,
@@ -2005,6 +2063,7 @@ function createNodeRecord({
     getNodeSubtitle,
     getNodeBodyText,
     getNodeBodyStrip,
+    getNodeItems,
     getNodeBadge,
     getNodeAccentColor,
     getNodeBodyColor,
@@ -2522,6 +2581,7 @@ function updateCardTexture(options) {
   getNodeSubtitle,
   getNodeBodyText,
   getNodeBodyStrip,
+  getNodeItems = () => null,
   getNodeBadge,
   getNodeAccentColor,
   getNodeBodyColor,
@@ -2543,6 +2603,7 @@ function updateCardTexture(options) {
   const bodyStrip = normalizeBodyStrip(getNodeBodyStrip(node));
   const badge = String(getNodeBadge(node) ?? "").trim();
   const shape = normalizeNodeShape(record.shape);
+  const items = shape === "card" ? normalizeNodeItems(getNodeItems(node)) : [];
   const headerTextIsDark = getPerceivedLuminance(accent) >= 0.58;
   const headerTextColor = headerTextIsDark ? 0x08131d : 0xf5f8fb;
   const headerTextOutline = headerTextIsDark ? 0xffffff : 0x060a10;
@@ -2786,7 +2847,14 @@ function updateCardTexture(options) {
     }
   }
 
-  const prose = bodyText || subtitle.toUpperCase();
+  const prose = items.length ? "" : bodyText || subtitle.toUpperCase();
+  if (items.length) {
+    paintNodeItems(record, ctx, items, { width, top: bodyTop - Math.round(bodyFontSizePx * 0.3), bottom: bodyBottom, fontSizePx: bodyFontSizePx });
+    if (record.textMeshes.bodyText) delete record.textMeshes.bodyText.userData.graphBodyFlow;
+    if (record.bodyScroll) setBodyScroll(record, width, bodyTop, bodyBottom, 0, 0);
+  } else {
+    record.itemRows = null;
+  }
   if (prose) {
     ctx.font = bodyFont;
     const bodyMesh = record.textMeshes.bodyText;
@@ -2956,6 +3024,147 @@ function paintThemedCardBorder(record, color) {
   ctx.stroke();
   record.cardStrokeColor = color;
   texture.needsUpdate = true;
+}
+
+function normalizeNodeItems(items) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  const rows = [];
+  for (const item of items) {
+    const id = String(item?.id ?? "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    rows.push({
+      id,
+      label: String(item.label ?? "").trim(),
+      text: String(item.text ?? "").trim(),
+      detail: String(item.detail ?? "").trim(),
+      color: asHexColor(item.color, 0x8ea4bb),
+      highlight: item.highlight === true,
+      dim: item.dim === true,
+    });
+  }
+  return rows;
+}
+
+function fitOneLine(ctx, text, maxWidth) {
+  const value = String(text ?? "");
+  if (maxWidth <= 0) return "";
+  if (ctx.measureText(value).width <= maxWidth) return value;
+  let low = 0;
+  let high = value.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (ctx.measureText(`${value.slice(0, mid).trimEnd()}...`).width <= maxWidth) low = mid;
+    else high = mid - 1;
+  }
+  return low > 0 ? `${value.slice(0, low).trimEnd()}...` : "";
+}
+
+// A row's text meshes, made the first time a card shows that many rows and kept in record.textMeshes, so depth,
+// render order, clearing and disposal treat them like the card's other text.
+function nodeItemMesh(record, key, { bold = false, align = "left" } = {}) {
+  if (record.textMeshes[key]) return record.textMeshes[key];
+  const mesh = createGraphTroikaText({
+    Text: record.Text ?? undefined,
+    color: 0xd6e4ef,
+    fontSize: 0.1,
+    fontWeight: bold ? "bold" : "normal",
+    textAlign: align,
+    anchorX: align,
+    anchorY: "middle",
+    depthTest: true,
+    depthWrite: false,
+    renderOrder: 2.41,
+  });
+  mesh.userData.graphTextRole = "item";
+  mesh.userData.nodeId = record.node.id;
+  mesh.userData.graphBaseRenderOrder = 2.41;
+  mesh.userData.graphBaseDepthTest = true;
+  mesh.userData.graphBaseDepthWrite = false;
+  mesh.whiteSpace = "nowrap";
+  record.textRoot.add(mesh);
+  record.textMeshes[key] = mesh;
+  return mesh;
+}
+
+function paintNodeItems(record, ctx, items, { width, top, bottom, fontSizePx }) {
+  const appearance = record.appearance;
+  const rowFontPx = Math.round(fontSizePx * 0.84);
+  const rowHeight = Math.round(rowFontPx * 1.52);
+  const gap = Math.max(4, Math.round(rowHeight * 0.08));
+  const left = 30;
+  const right = width - 30;
+  const capacity = Math.max(1, Math.floor((bottom - top + gap) / (rowHeight + gap)));
+  const overflow = items.length > capacity;
+  const visible = overflow ? capacity - 1 : items.length;
+  const maxOffset = Math.max(0, items.length - Math.max(1, visible));
+  const offset = Math.max(0, Math.min(maxOffset, Math.trunc(Number(record.itemOffset) || 0)));
+  record.itemOffset = offset;
+  const textColor = appearance?.bodyText ?? 0xd6e4ef;
+  const rowFill = appearance ? (appearance === CARD_APPEARANCE.light ? "rgba(20,40,70,0.06)" : "rgba(255,255,255,0.05)") : "rgba(255,255,255,0.05)";
+  const slots = [];
+  ctx.save();
+  for (let index = 0; index < Math.max(0, visible); index += 1) {
+    const item = items[offset + index];
+    if (!item) break;
+    const y = top + index * (rowHeight + gap);
+    const centerY = y + rowHeight / 2;
+    ctx.globalAlpha = item.dim ? 0.38 : 1;
+    drawRoundedRect(ctx, left, y, right - left, rowHeight, 18, rowFill);
+    if (item.highlight) drawRoundedStroke(ctx, left + 3, y + 3, right - left - 6, rowHeight - 6, 16, toCssColor(appearance ? 0x3b82f6 : 0x8fc2ff), 7);
+    ctx.fillStyle = toCssColor(item.color);
+    ctx.beginPath();
+    ctx.arc(left + 40, centerY, Math.round(rowFontPx * 0.24), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // Widths are measured with the canvas font, a close stand-in for the rendered one; 0.94 leaves its error inside.
+    ctx.font = `${rowFontPx}px sans-serif`;
+    const detail = item.detail ? fitOneLine(ctx, item.detail, (right - left) * 0.34) : "";
+    const detailWidth = detail ? ctx.measureText(detail).width + 24 : 0;
+    ctx.font = `bold ${rowFontPx}px sans-serif`;
+    const textLeft = left + 76;
+    const labelSpace = Math.max(0, right - 24 - detailWidth - textLeft);
+    const label = item.label ? fitOneLine(ctx, item.label, labelSpace * 0.94) : "";
+    const labelWidth = label ? ctx.measureText(`${label} `).width : 0;
+    ctx.font = `${rowFontPx}px sans-serif`;
+    const text = item.text ? fitOneLine(ctx, item.text, (labelSpace - labelWidth) * 0.94) : "";
+    const opacityColor = color => item.dim ? mixHexColors(color, appearance ? appearance.body : 0x192636, 0.6) : color;
+    if (label) setNodeTextMesh(record, nodeItemMesh(record, `itemLabel${index}`, { bold: true }), {
+      text: label, xPx: textLeft, yPx: centerY, z: 0.03, fontSizePx: rowFontPx, color: opacityColor(textColor),
+      fontWeight: "bold", textAlign: "left", anchorX: "left", anchorY: "middle" });
+    if (text) setNodeTextMesh(record, nodeItemMesh(record, `itemText${index}`), {
+      text, xPx: textLeft + labelWidth, yPx: centerY, z: 0.03, fontSizePx: rowFontPx, color: opacityColor(textColor),
+      textAlign: "left", anchorX: "left", anchorY: "middle" });
+    if (detail) setNodeTextMesh(record, nodeItemMesh(record, `itemDetail${index}`, { align: "right" }), {
+      text: detail, xPx: right - 24, yPx: centerY, z: 0.03, fontSizePx: rowFontPx, color: opacityColor(item.color),
+      textAlign: "right", anchorX: "right", anchorY: "middle" });
+    slots.push({ id: item.id, top: y, height: rowHeight + gap, left, right });
+  }
+  if (overflow) {
+    const y = top + Math.max(0, visible) * (rowHeight + gap);
+    const above = offset;
+    const below = items.length - offset - Math.max(0, visible);
+    const parts = [];
+    if (above > 0) parts.push(`${above} above`);
+    if (below > 0) parts.push(`+${below} more`);
+    setNodeTextMesh(record, nodeItemMesh(record, "itemMore"), {
+      text: `${parts.join(" · ")} · scroll`, xPx: left + 24, yPx: y + rowHeight / 2, z: 0.03, fontSizePx: Math.round(rowFontPx * 0.9),
+      color: appearance?.bodyText ?? 0x9ec1dd, textAlign: "left", anchorX: "left", anchorY: "middle" });
+    slots.push({ more: true, top: y, height: rowHeight, left, right });
+  }
+  ctx.restore();
+  record.itemRows = {
+    ids: items.map(item => item.id), total: items.length, offset, visible: Math.max(0, visible), maxOffset,
+    more: overflow, slots, canvasWidth: width, canvasHeight: record.canvas.height,
+  };
+}
+
+function mixHexColors(from, to, amount) {
+  const a = asHexColor(from, 0xffffff);
+  const b = asHexColor(to, 0x000000);
+  const channel = shift => Math.round(((a >> shift) & 255) * (1 - amount) + ((b >> shift) & 255) * amount) << shift;
+  return channel(16) | channel(8) | channel(0);
 }
 
 function normalizeBodyStrip(strip) {
