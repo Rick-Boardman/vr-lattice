@@ -1,3 +1,4 @@
+import {createFieldDictation,speechRecognitionConstructor} from "@rb/halo/src/ui/dictation.js";
 // SPDX-License-Identifier: Apache-2.0
 import { resolveGraphSceneEditTarget } from "./picking.js";
 
@@ -76,6 +77,7 @@ export function createInlineSceneEditor({ host, project, getMode, onCommit, onEn
   function end(commit = false, { restoreFocus = true } = {}) {
     const active = edit;
     if (!active) return false;
+    active.mic?.dispose();
     edit = null;
     if (active.outsidePointer) doc.removeEventListener("pointerdown",active.outsidePointer,true);
     active.root.remove();
@@ -136,9 +138,24 @@ export function createInlineSceneEditor({ host, project, getMode, onCommit, onEn
     field.spellcheck=multiline;
     field.value=String(value ?? "");
     root.append(field);
-    if (multiline) {
+    const Recognition=speechRecognitionConstructor();
+    let mic;
+    if (multiline || Recognition) {
       const bar=doc.createElement("div");bar.className="lattice-inline-scene-actions";
       const hint=doc.createElement("span");hint.textContent="Click away or Ctrl+Enter to save";bar.append(hint);
+      if(Recognition){
+        const button=doc.createElement("button");
+        button.type="button";button.textContent="Mic";
+        hint.textContent="Mic uses browser speech services";
+        mic=createFieldDictation({Recognition,getText:()=>field.value,
+          setText:text=>{field.value=text;field.scrollTop=field.scrollHeight;},
+          onChange:()=>{
+            button.textContent=mic.button().label;
+            hint.textContent=mic.statusText()||"Review before saving";
+          }});
+        button.addEventListener("click",()=>mic.toggle());
+        bar.append(button);
+      }
       for (const [text,commit] of [["Cancel",false],["Save",true]]) {
         const button=doc.createElement("button");button.type="button";button.textContent=text;
         button.addEventListener("click",()=>end(commit));bar.append(button);
@@ -157,7 +174,7 @@ export function createInlineSceneEditor({ host, project, getMode, onCommit, onEn
     });
     for (const name of ["pointerdown","pointerup","dblclick","wheel"]) root.addEventListener(name,event=>event.stopPropagation());
     const textMesh=target.surface.textMesh;
-    const active={target,root,field,multiline,textMesh,wasVisible:textMesh?.visible,original:field.value,composing:false,outsidePointer:null};
+    const active={mic,target,root,field,multiline,textMesh,wasVisible:textMesh?.visible,original:field.value,composing:false,outsidePointer:null};
     // Capture precedes graph/HUD listeners on the canvas. End the edit
     // without swallowing the same click. A native textarea scrollbar and
     // the in-card Save/Cancel controls are inside this editor.

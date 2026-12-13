@@ -176,3 +176,5 @@ Use `createPassiveGraphInspector` with the same gesture and
 current-selection checks. `resolveGraphInspectorFrame` shares physical docking;
 choose explicitly whether the anchor itself should be avoided if no pointer
 coordinate is provided. Spherical anchors remain unclamped horizontally.
+
+In the inline card editor, Mic dictates into the current draft when the browser supports speech recognition. Speech may be processed by the browser's provider. Stop and review the text before Save. This editor requires Halo 0.3.29 or later.

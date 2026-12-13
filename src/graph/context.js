@@ -37,7 +37,7 @@ import { applyStandardGraphHudLayout, hideDefaultDemoWindows, ensureGraphHudWind
  * @param {object} [options.rig.vrStartPos] VR player start position applied on VR entry.
  * @param {number} [options.rig.initialYaw=0] Initial rig yaw in radians.
  * @param {number} [options.rig.initialPitch=0] Initial rig pitch in radians.
- * @param {"clamp" | "wrap"} [options.rig.pitchMode="wrap"] Pitch-handling mode forwarded to the scene rig.
+ * @param {"clamp" | "wrap" | "flight"} [options.rig.pitchMode="wrap"] Pitch-handling mode forwarded to the scene rig.
  * @param {number} [options.rig.pitchClampEps=DEFAULT_SCENE_RIG_PITCH_CLAMP_EPSILON_RAD] Clamp epsilon used when pitchMode is `clamp`.
  * @param {boolean} [options.rig.vrPivotCompensation=false] Whether VR turning compensates for head-pivot offset.
  * @param {object} [options.hud] HUD-system configuration.
