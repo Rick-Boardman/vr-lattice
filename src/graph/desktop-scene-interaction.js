@@ -117,7 +117,16 @@ export function createInlineSceneEditor({ host, project, getMode, onCommit, onEn
         width=grown;
       }
     }
-    const next=[x,top,width,height].map(n=>`${Math.round(n*100)/100}px`);
+    // Keep the editable line visible even when the projected label is shorter
+    // than the microphone controls. Grow inward at the viewport edges.
+    let y=top,editHeight=height;
+    if (edit.mic) {
+      width=Math.min(viewport.width,Math.max(width,230));
+      x=Math.max(viewport.left,Math.min(left+(right-left-width)/2,viewport.right-width));
+      editHeight=Math.min(viewport.height,Math.max(height,Math.ceil(font*1.25)+35));
+      y=Math.max(viewport.top,Math.min(top,viewport.bottom-editHeight));
+    }
+    const next=[x,y,width,editHeight].map(n=>`${Math.round(n*100)/100}px`);
     if (next[0]!==style.left || next[1]!==style.top || next[2]!==style.width || next[3]!==style.height)
       [style.left,style.top,style.width,style.height]=next;
     edit.root.dataset.mode = getMode?.()==="light" ? "light" : "dark";
