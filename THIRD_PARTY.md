@@ -27,7 +27,7 @@ hashes, and license identifiers are recorded in package-lock.json.
 
 | Additional component | Locked version | License | Distribution |
 | --- | --- | --- | --- |
-| Halo | 0.3.18 | Apache-2.0, with separately licensed fonts/data | Application-provided peer; development pin v0.3.18, peer `^0.3.4` |
+| Halo | 0.3.29 | Apache-2.0, with separately licensed fonts/data | Application-provided peer; development pin v0.3.29, peer `^0.3.29` |
 | @dagrejs/dagre | 3.0.0 | MIT | Installed dependency |
 | @dagrejs/graphlib | 4.0.1 | MIT | Installed with Dagre; included in Dagre's ESM build |
 
