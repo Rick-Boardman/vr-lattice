@@ -7,6 +7,9 @@ const eye = new THREE.Vector3(0, 1.6, 0);
 const ctx = createGraphSceneContext({
   THREE,
   canvas: document.getElementById("c"),
+  // IWER presents both eyes on the same SwiftShader canvas. Avoid a multisample
+  // resolve back into that framebuffer during session transitions.
+  renderer: { antialias: false },
   scene: { background: 0x08131d, fog: false },
   rig: { desktopStartPos: eye.clone(), vrStartPos: eye.clone() },
   hud: {

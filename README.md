@@ -34,6 +34,19 @@ HTTPS outside localhost and a compatible browser/device.
 Applications own execution, persistence, integrations, and domain rules. Lattice
 visualizes workflow structures; it does not execute workflows or connect databases.
 
+## Rows on cards
+
+Pass `getNodeItems(node)` to `createCardGraphScene` to draw host records on a
+card. Return rows with stable `id` values and optional `label`, `text`, `detail`,
+`color`, `highlight` and `dim` fields. Return an empty list for an empty card.
+After the records change, call `syncNode(nodeId)` to repaint the card.
+
+Use `getNodeItemAt(nodeId, hit.uv)` to resolve a pointer or controller hit.
+`getNodeItemsView(nodeId)` reports the visible range. Use
+`scrollNodeItems(nodeId, rowCount)` to page through overflow or
+`revealNodeItem(nodeId, itemId)` to bring a search result into view.
+The host owns permissions, actions and persistence.
+
 ## Mermaid diagrams
 
 Turn Mermaid flowchart text into a navigable 3D diagram. Lattice can parse a
@@ -80,8 +93,8 @@ import map; bundlers resolve package imports normally. Keep one Three.js instanc
 
 The package entry point is `@rb/lattice`; `/graph`, `/mermaid`, and documented
 `/src/` subpaths are also available. Halo, Three.js 0.185.1, and Troika
-are application-provided peers. Lattice 0.3.13 is tested with Halo 0.3.18 and
-requires WebGL 2. The Halo peer range remains `^0.3.4`. Browser applications consume the installed source
+are application-provided peers. Lattice 0.3.16 works with Halo 0.3.40 and
+requires WebGL 2. The Halo peer range remains `^0.3.29`. Browser applications consume the installed source
 package through an import map; see [Browser distribution](docs/browser-distribution.md).
 
 ## Develop and contribute
