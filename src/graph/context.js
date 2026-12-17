@@ -22,6 +22,7 @@ import { applyStandardGraphHudLayout, hideDefaultDemoWindows, ensureGraphHudWind
  * @param {boolean} [options.renderer.alpha=false] Whether the renderer uses an alpha channel.
  * @param {number} [options.renderer.desktopMaxPixelRatio=2] Desktop pixel-ratio cap applied by configureXrSafeRenderer.
  * @param {number} [options.renderer.oculusMaxPixelRatio=2] Oculus-browser pixel-ratio cap applied by configureXrSafeRenderer.
+ * @param {false | object} [options.renderer.qualityCalibration=false] Halo's graphics calibration (createSceneHudBootstrap's qualityCalibration). Off for graph scenes: they draw at the capped device pixel ratio, because a calibration that starts at half resolution and saves a failed tier per origin left card text blurry for good (Planner's embedded Conduit and Loom, 2026-12-17). Pass an object to calibrate.
  * @param {object} [options.scene] Scene appearance configuration.
  * @param {number} [options.scene.background=0x0a0e27] Scene background color for legacy/custom HUD themes.
  * @param {boolean} [options.scene.fog=true] Whether the scene has distance fog. A flat board that the view backs away from to fit should not: its content fades as the view widens.
@@ -85,6 +86,7 @@ export function createGraphSceneContext({
     alpha = false,
     desktopMaxPixelRatio = 2,
     oculusMaxPixelRatio = 2,
+    qualityCalibration = false,
   } = {},
 
   scene: {
@@ -190,6 +192,7 @@ export function createGraphSceneContext({
     THREE,
     canvas,
     rendererOptions: { antialias, alpha },
+    qualityCalibration,
     configureRenderer: (r) => {
       desktopPixelRatio = configureXrSafeRenderer({
         renderer: r,

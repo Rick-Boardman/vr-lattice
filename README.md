@@ -93,8 +93,9 @@ import map; bundlers resolve package imports normally. Keep one Three.js instanc
 
 The package entry point is `@rb/lattice`; `/graph`, `/mermaid`, and documented
 `/src/` subpaths are also available. Halo, Three.js 0.185.1, and Troika
-are application-provided peers. Lattice 0.3.16 works with Halo 0.3.40 and
-requires WebGL 2. The Halo peer range remains `^0.3.29`. Browser applications consume the installed source
+are application-provided peers. Lattice 0.3.17 works with Halo 0.3.40 and
+requires WebGL 2. Graph scenes draw at the device pixel ratio (capped at 2) with Halo's graphics
+calibration off; pass `renderer.qualityCalibration` to `createGraphSceneContext` to turn it on. The Halo peer range remains `^0.3.29`. Browser applications consume the installed source
 package through an import map; see [Browser distribution](docs/browser-distribution.md).
 
 ## Develop and contribute
