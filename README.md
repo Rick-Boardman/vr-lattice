@@ -93,7 +93,7 @@ import map; bundlers resolve package imports normally. Keep one Three.js instanc
 
 The package entry point is `@rb/lattice`; `/graph`, `/mermaid`, and documented
 `/src/` subpaths are also available. Halo, Three.js 0.185.1, and Troika
-are application-provided peers. Lattice 0.3.17 works with Halo 0.3.40 and
+are application-provided peers. Lattice 0.3.18 is tested with Halo 0.3.44 and
 requires WebGL 2. Graph scenes draw at the device pixel ratio (capped at 2) with Halo's graphics
 calibration off; pass `renderer.qualityCalibration` to `createGraphSceneContext` to turn it on. The Halo peer range remains `^0.3.29`. Browser applications consume the installed source
 package through an import map; see [Browser distribution](docs/browser-distribution.md).
@@ -192,3 +192,34 @@ choose explicitly whether the anchor itself should be avoided if no pointer
 coordinate is provided. Spherical anchors remain unclamped horizontally.
 
 In the inline card editor, Mic dictates into the current draft when the browser supports speech recognition. Speech may be processed by the browser's provider. Stop and review the text before Save. This editor requires Halo 0.3.29 or later.
+
+## Graph review and editing
+
+Import inspectGraph, compareGraphs and createGraphHistory from @rb/lattice/graph.
+Use plain JSON graph documents with unique string node IDs and from/to edges.
+
+```js
+const history = createGraphHistory(graph, { limit: 50 });
+const proposal = history.preview(0, draft => {
+  for (const node of draft.nodes) node.x += 10;
+});
+const result = history.commit(proposal);
+history.undo(result.revision);
+history.redo(history.snapshot().revision);
+```
+
+Preview runs a synchronous edit on an isolated copy. Check proposal.diff before
+committing. Each commit or history step requires the current revision and
+increments it. compareGraphs(before, after) reports node changes by ID and
+added and removed edges including duplicates. edgesChanged also detects a
+reordered edge array. Hosts persist and redraw results.
+
+For on-demand diagnostics call inspectGraph(graph, { scene, camera, hits,
+picking, rectangles }) with an optional card scene, camera, ordered ray
+intersections and selectPreferredGraphHit options. With a scene and camera,
+visible card bounds project automatically into normalized device coordinates.
+Boxes straddling the near plane are omitted. To override, supply rectangles
+{id,x,y,width,height} centered in common units for overlap and straight edge
+crossing checks. These checks are quadratic. Run on demand, outside the loop.
+With Halo diagnostics register a provider such as
+diagnostics.provide("graph", () => inspectGraph(graph, {scene, camera})).
