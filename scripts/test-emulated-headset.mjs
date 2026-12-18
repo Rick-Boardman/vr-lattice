@@ -75,6 +75,8 @@ try {
   await pullTrigger(page);
   await frames(page, 4);
   assert.equal(await page.evaluate(() => globalThis.__latticeHeadset.getSelectedId()), "right");
+  const report = await page.evaluate(() => globalThis.__latticeHeadset.verifySelection("right"));
+  assert.equal(report.steps, 2);
 
   await exitVr(page, runtime);
   const after = await page.evaluate(() => globalThis.__latticeHeadset.renderer.xr.isPresenting);

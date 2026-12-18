@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { renderHudFrame, startAnimationLoop } from "@rb/halo";
+import { createDiagnostics, renderHudFrame, runScenario, startAnimationLoop } from "@rb/halo";
 import { wireSceneSelection } from "@rb/halo/src/navigation/scene-selection.js";
-import { createCardGraphScene, createGraphSceneContext } from "@rb/lattice";
+import { createCardGraphScene, createGraphSceneContext, inspectGraph } from "@rb/lattice";
 
 const eye = new THREE.Vector3(0, 1.6, 0);
 const ctx = createGraphSceneContext({
@@ -50,10 +50,13 @@ const cards = createCardGraphScene({
 cards.setLayoutMode("sphere");
 
 const raycaster = new THREE.Raycaster();
+let lastHits = [];
 function pickHitFromRay(origin, direction) {
   raycaster.set(origin, direction);
-  const hit = raycaster.intersectObjects(cards.nodeHitTargets, false)[0];
+  const hits = raycaster.intersectObjects(cards.nodeHitTargets, false);
+  const hit = hits[0];
   if (!hit) return null;
+  lastHits = hits;
   return { id: hit.object.userData.id, distance: hit.distance, point: hit.point };
 }
 let selectedId = null;
@@ -65,15 +68,29 @@ const selection = wireSceneSelection({
   pickHitFromRay,
   onSelect: (id) => { selectedId = id; },
 });
+const diagnostics = createDiagnostics({capacity:30, gl:renderer.getContext()});
+diagnostics.provide("graph", () => inspectGraph(cards.graph, {scene:cards, camera, hits:lastHits}));
+diagnostics.provide("selected", () => selectedId);
 startAnimationLoop({
+  diagnostics,
   renderer, THREE, maxDelta: 0.05,
   onFrame: ({ dt }) => {
     cards.update();
     selection.updateVrHover();
-    renderHudFrame({ ...ctx, dt });
+    renderHudFrame({ ...ctx, dt, diagnostics });
   },
 });
 globalThis.__latticeHeadset = {
+  verifySelection(id) {
+    return runScenario([{assert:"recorded"}, {assert:"picked", args:id}], {
+      inspect:diagnostics.snapshot,
+      checks:{
+        recorded: s => s.frames.some(f => f.xr && f.world?.calls > 0 && f.cpu.hud >= 0),
+        picked: ({providers:{graph,selected}}, expected) => selected === expected &&
+          graph.preferred?.id === expected && !graph.missing.length && !graph.dangling.length
+      }
+    });
+  },
   ctx, cards, scene: ctx.scene, renderer, camera, hudSystem,
   getSelectedId: () => selectedId,
   focus(id) {

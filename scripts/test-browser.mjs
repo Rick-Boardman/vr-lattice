@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
+import {frames} from "@rb/halo/testing/hud-pointing.mjs";
 import {serve} from "./serve.mjs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
@@ -76,9 +77,11 @@ try{
   console.log(`PASS ${label}: panels in bounds, no overlaps, graph visible`);
  }
  async function clickToolbar(index) {
+  // Wait for the desktop HUD to follow the camera even on slow software renderers.
+  await frames(page,2);
   const w=(await snapshot()).windows.find(w=>w.key==="hotbar");
   await page.mouse.click(w.x+w.w*(index+0.5)/4,w.y+w.h/2);
-  await page.waitForTimeout(100);
+  await frames(page,3);
  }
  let state=await snapshot();
  checkLayout(state,"desktop");

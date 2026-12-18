@@ -18,6 +18,7 @@ export {
  * Side effects: none in this barrel; side effects occur when callers invoke toCanonicalGraph.
  */
 export { toCanonicalGraph } from "./canonical.js";
+export { inspectGraph, compareGraphs, createGraphHistory } from "./inspection.js";
 
 /**
  * Purpose: Re-export the shared graph scene context factory from the graph runtime barrel.
