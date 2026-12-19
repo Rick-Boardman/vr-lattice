@@ -28,7 +28,10 @@ const css=`
 .diagram{position:fixed;inset:0;background:#f3f6fa;color:#172f45;font:15px/1.4 system-ui;display:flex;flex-direction:column;touch-action:auto;text-align:left}
 .diagram *{box-sizing:border-box;color-scheme:light}
 .diagram header,.diagram nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:white;border-bottom:1px solid #d6dfe6}
+.diagram header{background:#113348;color:white}
 .diagram header strong{font-size:19px;margin-right:auto}
+.diagram header :is(select,a,button){color:#113348;border-color:transparent}
+.diagram header a{background:#a5f1d8;text-decoration:none;font-weight:600}
 .diagram :is(input,select,button,a,textarea){font:inherit;color:inherit;padding:8px 12px;border-radius:7px;border:1px solid #bbcbd7;background:white;min-width:0;max-width:100%}
 .diagram :is(button,a,select){cursor:pointer;min-height:40px}
 .diagram select{flex:1;max-width:360px}
@@ -39,6 +42,9 @@ const css=`
 .diagram article{background:radial-gradient(#c7d3df 1px,transparent 1px) 0 0/18px 18px}
 .diagram aside{padding:14px;background:white;border-left:1px solid #d6dfe6;overflow-wrap:anywhere}
 .diagram aside button{display:block;width:100%;text-align:left;margin:5px 0}
+.diagram aside input{width:100%;margin-bottom:6px}
+.diagram aside>div:last-child:before{content:"Cards";display:block;margin:8px 0;font-weight:600;color:#007665}
+.diagram aside h3{margin:0}
 .diagram textarea{width:100%;height:180px;font:14px/1.5 monospace}
 .diagram svg{display:block;max-width:none}
 .diagram g[role]{cursor:pointer}
@@ -63,6 +69,13 @@ function button(parent,label,action){
   return node;
 }
 function clip(s,n){return s.length>n?s.slice(0,n-1)+"…":s;}
+export function cardLines(text){
+  const label=text.trim().replace(/\s+/g," ");
+  if(label.length<=20)return [label];
+  const space=label.lastIndexOf(" ",20);
+  const cut=space>0?space:20;
+  return [label.slice(0,cut),clip(label.slice(cut).trim(),20)];
+}
 
 /** Start the normal scene or the standalone document view before any GL imports. */
 export async function startDiagram({title,scene,source}){
@@ -147,7 +160,7 @@ export async function startDiagram({title,scene,source}){
       element(g,"title",label);
       element(g,"rect",null,{x:-100,y:-45,width:200,height:90,rx:12,fill:"white",stroke:"#91aabe"});
       element(g,"text",clip(String(n.kind||title),22),{x:-85,y:-20,fill:"#066e60","font-size":12});
-      for(const [i,line] of [label.slice(0,19),clip(label.slice(19),19)].entries()){
+      for(const [i,line] of cardLines(label).entries()){
         const t=element(g,"text",line,{x:-85,y:5+i*20,fill:"#142e44","font-weight":600});
         if(t.getComputedTextLength()>170){t.setAttribute("textLength",170);t.setAttribute("lengthAdjust","spacingAndGlyphs");}
       }
@@ -155,7 +168,7 @@ export async function startDiagram({title,scene,source}){
       g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();choose(n,false);}};
       button(list,label,()=>choose(n,true));
     }
-    size(Math.min(1,Math.max(.75,pane.clientWidth/model.width)));
+    size(Math.min(1,Math.max(.86,pane.clientWidth/model.width)));
     pane.scrollTo(0,0);aside.scrollTop=0;
     status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections":data.empty||"No cards in this document.";
   }
@@ -174,6 +187,7 @@ export async function startDiagram({title,scene,source}){
       select.value=key;
       const data=await adapter.load(key);
       if(current!==revision)return;
+      if(!key&&!docs.length)element(select,"option",data.nodes.length?"Example · unsaved":"No documents",{value:""});
       if(adapter.param&&key)url.searchParams.set(adapter.param,key);
       spatial.href=url.href;
       editor.replaceChildren();
