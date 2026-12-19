@@ -46,7 +46,8 @@ const css=`
 .diagram aside>div:last-child:before{content:"Cards";display:block;margin:8px 0;font-weight:600;color:#007665}
 .diagram aside h3{margin:0}
 .diagram textarea{width:100%;height:180px;font:14px/1.5 monospace}
-.diagram article{overflow:hidden;touch-action:none;user-select:none;cursor:grab}
+.diagram article{overflow:hidden;touch-action:none;user-select:none;cursor:crosshair}
+.diagram .actions{position:fixed;display:grid;background:white;padding:5px;gap:4px;box-shadow:0 3px 16px #152d4655;border-radius:8px;z-index:20}
 .diagram svg{display:block;width:100%;height:100%;touch-action:none}
 .diagram g[role]{cursor:grab}
 .diagram article.moving,.diagram article.moving g[role]{cursor:grabbing}
@@ -93,6 +94,8 @@ export async function startDiagram({title,scene,source}){
     link.style.cssText="position:fixed;right:12px;bottom:12px;z-index:12;padding:9px 13px;border:1px solid #abc9cf;border-radius:9px;background:#102c40;color:white;font:600 14px system-ui";
     return scene();
   }
+  const {createKeyboardTravel}=await import("@rb/halo/src/input/travel.js");
+  const {bindSurfaceDrag}=await import("@rb/halo/src/navigation/surface-navigation.js");
   document.querySelector("canvas#c")?.remove();
   const root=element(document.body,"main",null,{class:"diagram"});
   element(root,"style",css);
@@ -108,7 +111,7 @@ export async function startDiagram({title,scene,source}){
   const aside=element(section,"aside");
   const editor=element(aside,"div"),detail=element(aside,"div"),list=element(aside,"div");
   const status=element(root,"div","Loading…",{role:"status"});
-  let scale=1,drawing,model,chosen,revision=0,adapter;
+  let scale=1,drawing,model,revision=0,adapter;
   let left=0,top=0,drag=null,positions;
   const layouts=new Map(),groups=new Map(),cards=new Map(),routes=new Map();
   function camera(){
@@ -151,6 +154,7 @@ export async function startDiagram({title,scene,source}){
     if(!drawing)return;
     event.preventDefault();
     if(drag)return;
+    travel.stopZoom();
     const rect=pane.getBoundingClientRect();
     const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?rect.height:1);
     size(scale*Math.exp(-delta*.0018),event.clientX-rect.left,event.clientY-rect.top);
@@ -162,30 +166,124 @@ export async function startDiagram({title,scene,source}){
     groups.get(n).setAttribute("transform","translate("+x+" "+y+")");
     for(const update of routes.get(n))update();
   }
+  const selected=new Set();
+  const travel=createKeyboardTravel({manualPress:true,zoom:true,enabled:()=>!!drawing&&!drag&&!menu});
+  let menu,frame;
+  function tick(dt=.016){
+    frame=null;
+    const {x,y}=travel.read(),zoom=travel.readZoom();
+    if(!x&&!y&&!zoom)return;
+    left+=x*400*dt/scale;top-=y*400*dt/scale;
+    if(zoom){
+      size(scale*Math.exp(zoom*dt));
+      if(scale===4||scale===.04)travel.stopZoom();
+    }else camera();
+    const now=performance.now();
+    frame=requestAnimationFrame(()=>tick(Math.min(.06,(performance.now()-now)/1000)));
+  }
+  function closeMenu(){
+    menu?.remove();menu=null;
+  }
+  function actions(node,x,y){
+    closeMenu();
+    menu=element(root,"div",null,{class:"actions",role:"group","aria-label":"Diagram actions"});
+    function action(label,run){
+      button(menu,label,()=>{closeMenu();pane.focus();run();});
+    }
+    if(node)action("Center card",()=>choose(node,true));
+    action("Fit diagram",fit);
+    action("Clear selection",()=>choose(null));
+    menu.style.left=Math.max(0,Math.min(x,innerWidth-menu.offsetWidth))+"px";
+    menu.style.top=Math.max(0,Math.min(y,innerHeight-menu.offsetHeight))+"px";
+    menu.firstChild.focus();
+  }
+  for(const type of ["pointerdown","focusin"])document.addEventListener(type,e=>{
+    if(menu&&!menu.contains(e.target))closeMenu();
+  },true);
   pane.onpointerdown=e=>{
-    if(drag||!drawing||e.button!==0||!e.isPrimary)return;
-    const g=e.target.closest("g[role=button]");
-    const node=cards.get(g);
-    const target=g||pane;
-    target.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,node,x:e.clientX,y:e.clientY,u:node?.x??left,v:node?.y??top};
+    if(drag||!drawing||![0,1,2].includes(e.button)||!e.isPrimary)return;
+    travel.reset();
+    const node=cards.get(e.target.closest("g[role=button]"));
+    const mode=e.button===1?"middle":e.button===2?"pan":
+      node&&!e.shiftKey?"move":e.pointerType==="touch"?"pan":"box";
+    e.preventDefault();
+    (node&&e.button===0?groups.get(node):pane).focus({preventScroll:true});
+    pane.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,mode,node,button:e.button,extend:e.shiftKey,
+      x:e.clientX,y:e.clientY,u:left,v:top};
     pane.classList.add("moving");
   };
+  // Halo owns secondary-button and touch panning, including the drag threshold.
+  const surface=bindSurfaceDrag({element:pane,touchPan:true,threshold:4,
+    enabled:e=>drag?.mode==="pan"&&drag.id===e.pointerId,
+    pan(dx,dy){drag.moved=true;left-=dx/scale;top-=dy/scale;camera();}
+  });
   pane.onpointermove=e=>{
-    if(!drag||drag.id!==e.pointerId)return;
+    if(!drag||drag.id!==e.pointerId||drag.mode==="pan")return;
     const dx=(e.clientX-drag.x)/scale,dy=(e.clientY-drag.y)/scale;
     if(!drag.moved&&Math.hypot(dx,dy)*scale<4)return;
     drag.moved=true;
-    if(drag.node)move(drag.node,drag.u+dx,drag.v+dy);
-    else{left=drag.u-dx;top=drag.v-dy;camera();}
+    if(drag.mode==="middle"){left=drag.u-dx;top=drag.v-dy;camera();return;}
+    if(drag.mode==="move"){
+      drag.origins??=Array.from(selected.has(drag.node)?selected:[drag.node],n=>[n,n.x,n.y]);
+      for(const [n,x,y] of drag.origins)move(n,x+dx,y+dy);
+      return;
+    }
+    const bounds=pane.getBoundingClientRect();
+    const x=left+(Math.min(drag.x,e.clientX)-bounds.left)/scale;
+    const y=top+(Math.min(drag.y,e.clientY)-bounds.top)/scale;
+    drag.box??=element(drawing,"rect",null,{stroke:"#007665",fill:"#00766522","pointer-events":"none"});
+    const width=Math.abs(dx),height=Math.abs(dy);
+    for(const [key,value] of Object.entries({x,y,width,height}))drag.box.setAttribute(key,value);
+    drag.hits=model.nodes.filter(n=>n.x+100>=x&&n.x-100<=x+width&&n.y+45>=y&&n.y-45<=y+height);
   };
-  pane.onpointerup=pane.onpointercancel=pane.onlostpointercapture=e=>{
-    if(e.pointerId!==drag?.id)return;
-    if(e.type==="pointercancel"&&drag.node)move(drag.node,drag.u,drag.v);
-    drag=null;
+  function finish(cancel){
+    if(!drag)return;
+    const d=drag;
+    drag=null;surface.cancel();d.box?.remove();
     pane.classList.remove("moving");
+    if(pane.hasPointerCapture(d.id))pane.releasePointerCapture(d.id);
+    if(cancel){
+      for(const [n,x,y] of d.origins??[])move(n,x,y);
+      left=d.u;top=d.v;camera();
+    }else if(d.hits){
+      if(!d.extend)selected.clear();
+      for(const n of d.hits)selected.add(n);
+      showSelection();
+    }else if(!d.moved&&d.button===2)actions(d.node,d.x,d.y);
+    else if(!d.moved&&d.button===0)choose(d.node,false,d.extend);
+    else if(d.origins&&!selected.has(d.node))choose(d.node);
+  }
+  pane.onpointerup=pane.onpointercancel=pane.onlostpointercapture=e=>{
+    if(e.pointerId===drag?.id)finish(e.type!=="pointerup");
   };
+  window.addEventListener("blur",()=>{finish(true);closeMenu();});
+  window.addEventListener("keydown",e=>{
+    if(!drawing||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||
+      e.target.closest?.("input,textarea,select,[contenteditable=true]"))return;
+    if(e.key==="Escape"){
+      e.preventDefault();travel.reset();
+      if(menu){closeMenu();pane.focus();}
+      else if(drag)finish(true);
+      else choose(null);
+      return;
+    }
+    if(drag||menu)return;
+    if(e.key==="Home"){e.preventDefault();travel.reset();fit();return;}
+    travel.press(e);
+    if(e.defaultPrevented&&!e.repeat){
+      if(frame)cancelAnimationFrame(frame);
+      tick();
+    }
+  });
   pane.onkeydown=e=>{
+    if(drag)return;
+    if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){
+      e.preventDefault();
+      const rect=e.target.getBoundingClientRect();
+      actions(cards.get(e.target),rect.left+rect.width/2,rect.top+rect.height/2);
+      return;
+    }
     const step=e.shiftKey?32:8;
     const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowDown:[0,step],ArrowUp:[0,-step]}[e.key];
     if(!delta)return;
@@ -194,11 +292,24 @@ export async function startDiagram({title,scene,source}){
     if(n)move(n,n.x+delta[0],n.y+delta[1]);
     else{left+=delta[0]/scale;top+=delta[1]/scale;camera();}
   };
-  function choose(n,center){
-    if(chosen)groups.get(chosen).setAttribute("aria-pressed","false");
-    chosen=n;
-    groups.get(n).setAttribute("aria-pressed","true");
+  function choose(n,center=false,extend=false){
+    if(!extend)selected.clear();
+    if(n){
+      if(extend&&selected.has(n))selected.delete(n);
+      else selected.add(n);
+    }
+    showSelection(center);
+  }
+  function showSelection(center=false){
+    for(const [i,node] of model.nodes.entries()){
+      const pressed=String(selected.has(node));
+      groups.get(node).setAttribute("aria-pressed",pressed);
+      list.children[i].setAttribute("aria-pressed",pressed);
+    }
+    const n=Array.from(selected).at(-1);
     detail.replaceChildren();
+    if(!n)return;
+    if(selected.size>1)element(detail,"p",selected.size+" cards selected");
     element(detail,"h3",n.label);
     element(detail,"p",[n.kind,n.description].filter(Boolean).join(" · "));
     for(const e of model.edges){
@@ -209,7 +320,6 @@ export async function startDiagram({title,scene,source}){
     }
     if(center){left=n.x-pane.clientWidth/(2*scale);top=n.y-pane.clientHeight/(2*scale);camera();}
     aside.scrollTop=detail.offsetTop-editor.offsetTop;
-    for(const [i,b] of Array.from(list.children).entries())b.setAttribute("aria-pressed",String(model.nodes[i]===n));
   }
   function filter(){
     const query=search.value.trim().toLowerCase();
@@ -219,10 +329,11 @@ export async function startDiagram({title,scene,source}){
   search.oninput=filter;
   search.onkeydown=e=>{if(e.key==="Enter")Array.from(list.children).find(b=>!b.style.display)?.click();};
   function render(data){
+    finish(true);travel.reset();closeMenu();selected.clear();
     model=layoutDiagram(data);
     pane.replaceChildren();list.replaceChildren();detail.replaceChildren();
     drag=null;pane.classList.remove("moving");
-    groups.clear();cards.clear();routes.clear();chosen=null;search.value="";
+    groups.clear();cards.clear();routes.clear();search.value="";
     // Only keep manual positions in this open view, scoped to the selected document.
     positions=layouts.get(select.value)??new Map();
     layouts.set(select.value,positions);
@@ -272,15 +383,15 @@ export async function startDiagram({title,scene,source}){
         const t=element(g,"text",line,{x:-85,y:5+i*20,fill:"#142e44","font-weight":600});
         if(t.getComputedTextLength()>170){t.setAttribute("textLength",170);t.setAttribute("lengthAdjust","spacingAndGlyphs");}
       }
-      g.onclick=()=>choose(n,false);
-      g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();choose(n,false);}};
+      g.onclick=e=>{if(!e.detail)choose(n,false,e.shiftKey);};
+      g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();choose(n,false,e.shiftKey);}};
       button(list,label,()=>choose(n,true));
     }
     scale=Math.min(1,Math.max(.86,pane.clientWidth/model.width));
     left=Math.min(0,(model.width-pane.clientWidth/scale)/2);
     top=Math.min(0,(model.height-pane.clientHeight/scale)/2);
     camera();aside.scrollTop=0;
-    status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections · Drag cards to move · Drag space to pan · Wheel to zoom":data.empty||"No cards in this document.";
+    status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections · Drag cards to move · Right-drag to pan · Drag blank space to select · Touch-drag space to pan · Wheel to zoom":data.empty||"No cards in this document.";
   }
   async function reload(id){
     const current=++revision;
@@ -305,6 +416,7 @@ export async function startDiagram({title,scene,source}){
       adapter.edit?.({editor,render,data,button,element,status,reload});
     }catch(error){
       if(current!==revision)return;
+      finish(true);travel.reset();closeMenu();drawing=model=null;
       pane.replaceChildren();editor.replaceChildren();detail.replaceChildren();list.replaceChildren();
       status.textContent="Unable to load diagram. "+error.message;
       console.error("[diagram]",error);

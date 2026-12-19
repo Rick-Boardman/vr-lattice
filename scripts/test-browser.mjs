@@ -166,6 +166,8 @@ try{
  await phone.waitForFunction(()=>globalThis.__latticeExample.getSelectedId()==="input");
  await touch.close();
  await page.setViewportSize({width:1280,height:800});
+ // Use the example import map without activating a second, 3D keyboard controller.
+ await page.route("**/examples/graph/main.js",route=>route.fulfill({contentType:"text/javascript",body:""}));
  await page.goto(origin+"/examples/graph/?renderer=svg");
  await page.evaluate(async()=>{
    const {startDiagram}=await import("/src/graph/diagram.js");
@@ -177,15 +179,15 @@ try{
  const line=page.locator(".diagram polyline");
  const pane=await page.locator(".diagram article").boundingBox();
  const before=await card.boundingBox(),route=await line.getAttribute("points");
- const drag=async(x,y,dx,dy)=>{
-   await page.mouse.move(x,y);await page.mouse.down();
-   await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
+ const drag=async(x,y,dx,dy,button="left")=>{
+   await page.mouse.move(x,y);await page.mouse.down({button});
+   await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up({button});
  };
  await drag(before.x+40,before.y+40,45,75);
  const moved=await card.boundingBox();
  assert.ok(Math.abs(moved.y+moved.height/2-before.y-before.height/2-75)<1);
  assert.notEqual(await line.getAttribute("points"),route);
- await drag(pane.x+10,pane.y+10,32,41);
+ await drag(pane.x+10,pane.y+10,32,41,"right");
  const panned=await card.boundingBox();
  assert.ok(Math.abs(panned.x+panned.width/2-before.x-before.width/2-77)<1);
  await page.mouse.move(panned.x+panned.width/2,panned.y+panned.height/2);
@@ -197,6 +199,39 @@ try{
  assert.ok((await card.boundingBox()).y>zoomed.y);
  await page.getByText("Reset layout",{exact:true}).click();
  assert.equal(await line.getAttribute("points"),route);
+ const view=()=>page.locator(".diagram svg").getAttribute("viewBox");
+ const pos=()=>card.getAttribute("transform");
+ const start=await pos(),at=await card.boundingBox();
+ await drag(at.x+40,at.y+40,28,18,"right");
+ assert.equal(await pos(),start);
+ assert.ok(Math.abs((await card.boundingBox()).x-at.x-28)<1);
+ assert.equal(await page.locator(".actions").count(),0);
+ await card.click({button:"right"});
+ await page.getByText("Center card").waitFor();
+ await page.keyboard.press("Escape");
+ await drag(pane.x+5,pane.y+5,-28,-18,"middle");
+ assert.ok(Math.abs((await card.boundingBox()).x-at.x)<1);
+ const fitted=await view();
+ await drag(pane.x+3,pane.y+3,pane.width-6,pane.height-6);
+ assert.equal(await view(),fitted);
+ const pressed=()=>page.locator(".diagram g[aria-pressed=true]").count();
+ assert.equal(await pressed(),2);
+ await card.click({modifiers:["Shift"]});
+ assert.equal(await pressed(),1);
+ await card.click({modifiers:["Shift"]});
+ const last=page.locator(".diagram g[role=button]").last(),lastAt=await last.boundingBox();
+ await drag(at.x+40,at.y+40,20,10);
+ assert.ok(Math.abs((await last.boundingBox()).x-lastAt.x-20)<1);
+ await page.keyboard.press("Escape");
+ assert.equal(await pressed(),0);
+ await page.keyboard.press("x");
+ await page.waitForTimeout(100);
+ assert.notEqual(await view(),fitted);
+ await page.keyboard.press("s");
+ await page.keyboard.press("Home");
+ const stable=await view();
+ await page.getByLabel("Find card").pressSequentially("wasdtgx");
+ assert.equal(await view(),stable);
  if(errors.length)throw new Error(errors.join("\n"));
  console.log("PASS graph: rendering, labels, selection, Fit, Reset, Help, diagnostics, resize and touch",stats);
 }finally{await browser.close();server.close();}
