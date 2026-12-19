@@ -46,8 +46,10 @@ const css=`
 .diagram aside>div:last-child:before{content:"Cards";display:block;margin:8px 0;font-weight:600;color:#007665}
 .diagram aside h3{margin:0}
 .diagram textarea{width:100%;height:180px;font:14px/1.5 monospace}
-.diagram svg{display:block;max-width:none}
-.diagram g[role]{cursor:pointer}
+.diagram article{overflow:hidden;touch-action:none;user-select:none;cursor:grab}
+.diagram svg{display:block;width:100%;height:100%;touch-action:none}
+.diagram g[role]{cursor:grab}
+.diagram article.moving,.diagram article.moving g[role]{cursor:grabbing}
 .diagram g[role]:is(:hover,:focus,[aria-pressed=true]) rect{stroke:#007665;stroke-width:3;fill:#e0faf3}
 .diagram [role=status]{padding:6px 14px;overflow-wrap:anywhere;max-height:18vh;overflow:auto}
 .diagram :focus-visible{outline:3px solid #1464bb;outline-offset:1px}
@@ -107,17 +109,91 @@ export async function startDiagram({title,scene,source}){
   const editor=element(aside,"div"),detail=element(aside,"div"),list=element(aside,"div");
   const status=element(root,"div","Loading…",{role:"status"});
   let scale=1,drawing,model,chosen,revision=0,adapter;
-  function size(value){
+  let left=0,top=0,drag=null,positions;
+  const layouts=new Map(),groups=new Map(),cards=new Map(),routes=new Map();
+  function camera(){
     if(!drawing)return;
-    scale=Math.max(.08,Math.min(3,value));
-    drawing.setAttribute("width",model.width*scale);
-    drawing.setAttribute("height",model.height*scale);
+    drawing.setAttribute("viewBox",[left,top,pane.clientWidth/scale,pane.clientHeight/scale].join(" "));
+    pane.style.backgroundPosition=(-left*scale)+"px "+(-top*scale)+"px";
+  }
+  new ResizeObserver(camera).observe(pane);
+  function size(value,x=pane.clientWidth/2,y=pane.clientHeight/2){
+    if(!drawing)return;
+    const next=Math.max(.04,Math.min(4,value));
+    left+=x*(1/scale-1/next);
+    top+=y*(1/scale-1/next);
+    scale=next;
+    camera();
+  }
+  function fit(){
+    if(!drawing)return;
+    let x=0,y=0,right=model.width,bottom=model.height;
+    for(const n of model.nodes){
+      x=Math.min(x,n.x-132);y=Math.min(y,n.y-77);
+      right=Math.max(right,n.x+132);bottom=Math.max(bottom,n.y+77);
+    }
+    scale=Math.max(.001,Math.min(2,pane.clientWidth/(right-x),pane.clientHeight/(bottom-y)));
+    left=(x+right-pane.clientWidth/scale)/2;
+    top=(y+bottom-pane.clientHeight/scale)/2;
+    camera();
   }
   button(nav,"−",()=>size(scale/1.25)).setAttribute("aria-label","Zoom out");
   button(nav,"+",()=>size(scale*1.25)).setAttribute("aria-label","Zoom in");
-  button(nav,"Fit",()=>{if(model)size(Math.min(pane.clientWidth/model.width,pane.clientHeight/model.height));});
+  button(nav,"Fit",fit);
   button(nav,"100%",()=>size(1));
-  const groups=new Map();
+  button(nav,"Reset layout",()=>{
+    if(!model)return;
+    for(const n of model.nodes)move(n,n.homeX,n.homeY);
+    positions.clear();
+    fit();
+  });
+  pane.addEventListener("wheel",event=>{
+    if(!drawing)return;
+    event.preventDefault();
+    if(drag)return;
+    const rect=pane.getBoundingClientRect();
+    const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?rect.height:1);
+    size(scale*Math.exp(-delta*.0018),event.clientX-rect.left,event.clientY-rect.top);
+  },{passive:false});
+
+  function move(n,x,y){
+    n.x=x;n.y=y;
+    positions.set(n.id,{x,y});
+    groups.get(n).setAttribute("transform","translate("+x+" "+y+")");
+    for(const update of routes.get(n))update();
+  }
+  pane.onpointerdown=e=>{
+    if(drag||!drawing||e.button!==0||!e.isPrimary)return;
+    const g=e.target.closest("g[role=button]");
+    const node=cards.get(g);
+    const target=g||pane;
+    target.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,node,x:e.clientX,y:e.clientY,u:node?.x??left,v:node?.y??top};
+    pane.classList.add("moving");
+  };
+  pane.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=(e.clientX-drag.x)/scale,dy=(e.clientY-drag.y)/scale;
+    if(!drag.moved&&Math.hypot(dx,dy)*scale<4)return;
+    drag.moved=true;
+    if(drag.node)move(drag.node,drag.u+dx,drag.v+dy);
+    else{left=drag.u-dx;top=drag.v-dy;camera();}
+  };
+  pane.onpointerup=pane.onpointercancel=pane.onlostpointercapture=e=>{
+    if(e.pointerId!==drag?.id)return;
+    if(e.type==="pointercancel"&&drag.node)move(drag.node,drag.u,drag.v);
+    drag=null;
+    pane.classList.remove("moving");
+  };
+  pane.onkeydown=e=>{
+    const step=e.shiftKey?32:8;
+    const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowDown:[0,step],ArrowUp:[0,-step]}[e.key];
+    if(!delta)return;
+    e.preventDefault();
+    const n=cards.get(e.target);
+    if(n)move(n,n.x+delta[0],n.y+delta[1]);
+    else{left+=delta[0]/scale;top+=delta[1]/scale;camera();}
+  };
   function choose(n,center){
     if(chosen)groups.get(chosen).setAttribute("aria-pressed","false");
     chosen=n;
@@ -131,7 +207,7 @@ export async function startDiagram({title,scene,source}){
       const other=model.nodes.find(m=>String(m.id)===String(outgoing?e.to:e.from));
       button(detail,[outgoing?"→":"←",e.label,other.label].filter(Boolean).join(" "),()=>choose(other,true));
     }
-    if(center)pane.scrollTo(n.x*scale-pane.clientWidth/2,n.y*scale-pane.clientHeight/2);
+    if(center){left=n.x-pane.clientWidth/(2*scale);top=n.y-pane.clientHeight/(2*scale);camera();}
     aside.scrollTop=detail.offsetTop-editor.offsetTop;
     for(const [i,b] of Array.from(list.children).entries())b.setAttribute("aria-pressed",String(model.nodes[i]===n));
   }
@@ -145,18 +221,50 @@ export async function startDiagram({title,scene,source}){
   function render(data){
     model=layoutDiagram(data);
     pane.replaceChildren();list.replaceChildren();detail.replaceChildren();
-    groups.clear();chosen=null;search.value="";
+    drag=null;pane.classList.remove("moving");
+    groups.clear();cards.clear();routes.clear();chosen=null;search.value="";
+    // Only keep manual positions in this open view, scoped to the selected document.
+    positions=layouts.get(select.value)??new Map();
+    layouts.set(select.value,positions);
+    const byId=new Map();
+    for(const n of model.nodes){
+      byId.set(String(n.id),n);
+      n.homeX=n.x;n.homeY=n.y;
+      Object.assign(n,positions.get(n.id));
+      routes.set(n,[]);
+    }
     drawing=element(pane,"svg",null,{viewBox:[0,0,model.width,model.height].join(" "),role:"group","aria-label":title+" graph"});
     const marker=element(element(drawing,"defs"),"marker",null,{id:"arrow",orient:"auto",markerWidth:7,markerHeight:7,refX:7,refY:3.5});
     element(marker,"path",null,{d:"M0 0 L7 3.5 L0 7Z",fill:"#42677f"});
     for(const edge of model.edges){
-      element(drawing,"polyline",null,{points:edge.points.map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:"#42677f","stroke-width":2,"marker-end":"url(#arrow)"});
-      if(edge.label)element(drawing,"text",clip(String(edge.label),15),{x:edge.x,y:edge.y+4,"text-anchor":"middle",fill:"#28475d",stroke:"#f3f6fa","stroke-width":5,"paint-order":"stroke","font-size":13});
+      const line=element(drawing,"polyline",null,{points:edge.points.map(p=>p.x+","+p.y).join(" "),fill:"none",stroke:"#42677f","stroke-width":2,"marker-end":"url(#arrow)"});
+      const label=edge.label&&element(drawing,"text",clip(String(edge.label),15),{x:edge.x,y:edge.y+4,"text-anchor":"middle",fill:"#28475d",stroke:"#f3f6fa","stroke-width":5,"paint-order":"stroke","font-size":13});
+      const a=byId.get(String(edge.from)),b=byId.get(String(edge.to));
+      function update(){
+        // Translate self loops. Interpolate route offsets for parallel and bent links.
+        const dx=a.x-a.homeX,dy=a.y-a.homeY,ex=b.x-b.homeX,ey=b.y-b.homeY;
+        const points=edge.points.map(({x,y},i)=>{
+          const t=i/(edge.points.length-1);
+          return {x:x+dx*(1-t)+ex*t,y:y+dy*(1-t)+ey*t};
+        });
+        if(a!==b){
+          for(const [index,card,next] of [[0,a,points[1]],[points.length-1,b,points.at(-2)]]){
+            const x=next.x-card.x,y=next.y-card.y;
+            const k=Math.max(Math.abs(x)/100,Math.abs(y)/45)||1;
+            points[index]={x:card.x+x/k,y:card.y+y/k};
+          }
+        }
+        line.setAttribute("points",points.map(p=>p.x+","+p.y).join(" "));
+        if(label)label.setAttribute("transform","translate("+(dx+ex)/2+" "+(dy+ey)/2+")");
+      }
+      routes.get(a).push(update);
+      if(a!==b)routes.get(b).push(update);
+      update();
     }
     for(const n of model.nodes){
       const label=String(n.label||n.id);
       const g=element(drawing,"g",null,{role:"button",tabindex:0,"aria-label":label,"aria-pressed":false,transform:"translate("+n.x+" "+n.y+")"});
-      groups.set(n,g);
+      groups.set(n,g);cards.set(g,n);
       element(g,"title",label);
       element(g,"rect",null,{x:-100,y:-45,width:200,height:90,rx:12,fill:"white",stroke:"#91aabe"});
       element(g,"text",clip(String(n.kind||title),22),{x:-85,y:-20,fill:"#066e60","font-size":12});
@@ -168,9 +276,11 @@ export async function startDiagram({title,scene,source}){
       g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();choose(n,false);}};
       button(list,label,()=>choose(n,true));
     }
-    size(Math.min(1,Math.max(.86,pane.clientWidth/model.width)));
-    pane.scrollTo(0,0);aside.scrollTop=0;
-    status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections":data.empty||"No cards in this document.";
+    scale=Math.min(1,Math.max(.86,pane.clientWidth/model.width));
+    left=Math.min(0,(model.width-pane.clientWidth/scale)/2);
+    top=Math.min(0,(model.height-pane.clientHeight/scale)/2);
+    camera();aside.scrollTop=0;
+    status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections · Drag cards to move · Drag space to pan · Wheel to zoom":data.empty||"No cards in this document.";
   }
   async function reload(id){
     const current=++revision;
