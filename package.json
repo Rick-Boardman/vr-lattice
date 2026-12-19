@@ -12,7 +12,7 @@
   "dependencies": {
     "@dagrejs/dagre": "3.1.5"
   },
-  "version": "0.3.18",
+  "version": "0.3.19",
   "license": "Apache-2.0",
   "author": "Richard Boardman",
   "description": "Graph and Mermaid visualization for desktop, touch, and WebXR, built on Halo.",
@@ -44,6 +44,7 @@
   ],
   "exports": {
     ".": "./src/graph/index.js",
+    "./core": "./src/graph/core/index.js",
     "./graph": "./src/graph/index.js",
     "./mermaid": "./src/mermaid/index.js",
     "./package.json": "./package.json",
@@ -51,7 +52,7 @@
     "./testing/*": "./testing/*"
   },
   "devDependencies": {
-    "@rb/halo": "github:Rick-Boardman/vr-halo#v0.3.44",
+    "@rb/halo": "github:Rick-Boardman/vr-halo#v0.3.47",
     "iwer": "2.9.2",
     "playwright": "1.66.1",
     "three": "0.185.1",
