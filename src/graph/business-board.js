@@ -125,3 +125,58 @@ export function createBoardEdgePreview({ renderer, camera, raycaster, pointerNdc
     },
   };
 }
+
+export function preserveManualScrollMode(hudSystem, windowKey, fallback = "top") {
+  const currentMode = String(hudSystem?.hud?.ui?.windows?.[windowKey]?.scrollMode ?? "").trim();
+  return currentMode === "manual" ? "manual" : fallback;
+}
+
+export function getPanelActionButtonWidthPx(buttonText, iconTexture = null) {
+  if (iconTexture != null) {
+    return 32;
+  }
+  const text = String(buttonText ?? "").trim();
+  if (text.length <= 2) {
+    return 32;
+  }
+  return Math.max(26, Math.min(72, 18 + text.length * 8));
+}
+
+function graphSlot(face, tooltip, palette, extra = {}) {
+  return {
+    ...face,
+    tooltip,
+    showNumber: false,
+    bgColor: palette.bgColor,
+    activeBgColor: palette.activeBgColor,
+    outlineColor: palette.outlineColor,
+    activeOutlineColor: palette.activeOutlineColor,
+    textColor: palette.textColor,
+    activeTextColor: palette.activeTextColor,
+    bgOpacity: 0.96,
+    outlineOpacity: 0.72,
+    ...extra,
+  };
+}
+
+export function createTextSlot(label, tooltip, palette, extra) {
+  return graphSlot({iconText: label}, tooltip, palette, extra);
+}
+
+export function createIconSlot(texture, tooltip, palette, extra) {
+  return graphSlot({iconTexture: texture}, tooltip, palette, extra);
+}
+
+export function createSpacerSlot() {
+  return {
+    tooltip: "",
+    showNumber: false,
+    interactive: false,
+    spacer: true,
+    separator: true,
+    systemSlot: false,
+    slotWidthPx: 10,
+    separatorColor: BUSINESS_HOTBAR_SLOT_COLORS.spacer.textColor,
+    separatorOpacity: 0.7,
+  };
+}
