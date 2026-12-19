@@ -14,7 +14,10 @@ empty space also pan. Right-click opens diagram actions. Left-drag cards to
 move them or drag empty space to select a group. Shift extends selection.
 Wheel zoom anchors at the pointer. W/S zoom, X toggles auto-zoom, A/D and T/G
 pan, Home fits, Escape cancels or clears. Arrows move a focused card or pan
-a focused diagram.
+a focused diagram. Pinch to zoom around the midpoint or slide two fingers
+to pan. Undo and Redo cover the current layout until refresh or document
+switch. With the diagram focused use Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z,
+or Ctrl/Cmd+C to copy selected labels as plain text.
 Manual layout stays in the open view per document. Reset layout restores the
 automatic placement. These adjustments do not write to host documents.
 

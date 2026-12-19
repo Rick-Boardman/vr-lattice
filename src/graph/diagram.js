@@ -144,8 +144,34 @@ export async function startDiagram({title,scene,source}){
   button(nav,"+",()=>size(scale*1.25)).setAttribute("aria-label","Zoom in");
   button(nav,"Fit",fit);
   button(nav,"100%",()=>size(1));
+  const past=[],future=[];
+  const undo=button(nav,"Undo",()=>restore(past,future));
+  const redo=button(nav,"Redo",()=>restore(future,past));
+  function historyButtons(){
+    undo.disabled=!past.length;
+    redo.disabled=!future.length;
+  }
+  historyButtons();
+  function remember(before){
+    past.push(before);
+    future.length=0;
+    historyButtons();
+  }
+  function restore(from,to){
+    if(!from.length||drag||touches.size)return;
+    to.push(new Map(positions));
+    const layout=from.pop();
+    for(const n of model.nodes){
+      const p=layout.get(n.id);
+      move(n,p?.x??n.homeX,p?.y??n.homeY);
+    }
+    positions.clear();
+    for(const [id,p] of layout)positions.set(id,p);
+    historyButtons();
+  }
   button(nav,"Reset layout",()=>{
-    if(!model)return;
+    if(!model||drag||touches.size)return;
+    if(positions.size)remember(new Map(positions));
     for(const n of model.nodes)move(n,n.homeX,n.homeY);
     positions.clear();
     fit();
@@ -167,7 +193,7 @@ export async function startDiagram({title,scene,source}){
     for(const update of routes.get(n))update();
   }
   const selected=new Set();
-  const travel=createKeyboardTravel({manualPress:true,zoom:true,enabled:()=>!!drawing&&!drag&&!menu});
+  const travel=createKeyboardTravel({manualPress:true,zoom:true,enabled:()=>!!drawing&&!drag&&!menu&&!touches.size});
   let menu,frame;
   function tick(dt=.016){
     frame=null;
@@ -200,7 +226,27 @@ export async function startDiagram({title,scene,source}){
   for(const type of ["pointerdown","focusin"])document.addEventListener(type,e=>{
     if(menu&&!menu.contains(e.target))closeMenu();
   },true);
+  // A second contact takes ownership of the view. Roll back any tentative
+  // card move and ignore the remaining finger until both have lifted.
+  const touches=new Map();
+  let pinch=null;
+  function pair(){
+    const [a,b]=touches.values();
+    const r=pane.getBoundingClientRect();
+    return {x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top,
+      span:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+  }
   pane.onpointerdown=e=>{
+    if(drawing&&e.pointerType==="touch"){
+      touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(touches.size>1||pinch){
+        e.preventDefault();
+        if(drag)finish(true,true);
+        pane.setPointerCapture(e.pointerId);
+        if(touches.size===2)pinch=pair();
+        return;
+      }
+    }
     if(drag||!drawing||![0,1,2].includes(e.button)||!e.isPrimary)return;
     travel.reset();
     const node=cards.get(e.target.closest("g[role=button]"));
@@ -219,12 +265,25 @@ export async function startDiagram({title,scene,source}){
     pan(dx,dy){drag.moved=true;left-=dx/scale;top-=dy/scale;camera();}
   });
   pane.onpointermove=e=>{
+    if(touches.has(e.pointerId)){
+      touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pinch){
+        if(touches.size!==2)return;
+        const next=pair();
+        left+=(pinch.x-next.x)/scale;
+        top+=(pinch.y-next.y)/scale;
+        size(scale*next.span/pinch.span,next.x,next.y);
+        pinch=next;
+        return;
+      }
+    }
     if(!drag||drag.id!==e.pointerId||drag.mode==="pan")return;
     const dx=(e.clientX-drag.x)/scale,dy=(e.clientY-drag.y)/scale;
     if(!drag.moved&&Math.hypot(dx,dy)*scale<4)return;
     drag.moved=true;
     if(drag.mode==="middle"){left=drag.u-dx;top=drag.v-dy;camera();return;}
     if(drag.mode==="move"){
+      drag.before??=new Map(positions);
       drag.origins??=Array.from(selected.has(drag.node)?selected:[drag.node],n=>[n,n.x,n.y]);
       for(const [n,x,y] of drag.origins)move(n,x+dx,y+dy);
       return;
@@ -237,14 +296,16 @@ export async function startDiagram({title,scene,source}){
     for(const [key,value] of Object.entries({x,y,width,height}))drag.box.setAttribute(key,value);
     drag.hits=model.nodes.filter(n=>n.x+100>=x&&n.x-100<=x+width&&n.y+45>=y&&n.y-45<=y+height);
   };
-  function finish(cancel){
+  function finish(cancel,retainCapture=false){
     if(!drag)return;
     const d=drag;
     drag=null;surface.cancel();d.box?.remove();
     pane.classList.remove("moving");
-    if(pane.hasPointerCapture(d.id))pane.releasePointerCapture(d.id);
+    if(!retainCapture&&pane.hasPointerCapture(d.id))pane.releasePointerCapture(d.id);
+    if(!cancel&&d.before)remember(d.before);
     if(cancel){
       for(const [n,x,y] of d.origins??[])move(n,x,y);
+      if(d.before)for(const [n] of d.origins)if(!d.before.has(n.id))positions.delete(n.id);
       left=d.u;top=d.v;camera();
     }else if(d.hits){
       if(!d.extend)selected.clear();
@@ -255,9 +316,21 @@ export async function startDiagram({title,scene,source}){
     else if(d.origins&&!selected.has(d.node))choose(d.node);
   }
   pane.onpointerup=pane.onpointercancel=pane.onlostpointercapture=e=>{
+    if(touches.delete(e.pointerId)){
+      if(!touches.size)pinch=null;
+      else if(touches.size===2)pinch=pair();
+    }
     if(e.pointerId===drag?.id)finish(e.type!=="pointerup");
   };
-  window.addEventListener("blur",()=>{finish(true);closeMenu();});
+  function cancelInput(){
+    touches.clear();pinch=null;finish(true);closeMenu();travel.reset();
+  }
+  window.addEventListener("blur",cancelInput);
+  pane.addEventListener("copy",e=>{
+    if(!selected.size||!e.clipboardData||window.getSelection()?.toString())return;
+    e.clipboardData.setData("text/plain",Array.from(selected,n=>n.label||n.id).join("\n"));
+    e.preventDefault();
+  });
   window.addEventListener("keydown",e=>{
     if(!drawing||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||
       e.target.closest?.("input,textarea,select,[contenteditable=true]"))return;
@@ -268,7 +341,7 @@ export async function startDiagram({title,scene,source}){
       else choose(null);
       return;
     }
-    if(drag||menu)return;
+    if(drag||touches.size||menu)return;
     if(e.key==="Home"){e.preventDefault();travel.reset();fit();return;}
     travel.press(e);
     if(e.defaultPrevented&&!e.repeat){
@@ -277,7 +350,12 @@ export async function startDiagram({title,scene,source}){
     }
   });
   pane.onkeydown=e=>{
-    if(drag)return;
+    if(drag||touches.size)return;
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&["KeyZ","KeyY"].includes(e.code)){
+      e.preventDefault();
+      (e.shiftKey||e.code==="KeyY"?redo:undo).click();
+      return;
+    }
     if(e.key==="ContextMenu"||e.shiftKey&&e.key==="F10"){
       e.preventDefault();
       const rect=e.target.getBoundingClientRect();
@@ -289,7 +367,10 @@ export async function startDiagram({title,scene,source}){
     if(!delta)return;
     e.preventDefault();
     const n=cards.get(e.target);
-    if(n)move(n,n.x+delta[0],n.y+delta[1]);
+    if(n){
+      remember(new Map(positions));
+      for(const item of selected.has(n)?selected:[n])move(item,item.x+delta[0],item.y+delta[1]);
+    }
     else{left+=delta[0]/scale;top+=delta[1]/scale;camera();}
   };
   function choose(n,center=false,extend=false){
@@ -329,7 +410,7 @@ export async function startDiagram({title,scene,source}){
   search.oninput=filter;
   search.onkeydown=e=>{if(e.key==="Enter")Array.from(list.children).find(b=>!b.style.display)?.click();};
   function render(data){
-    finish(true);travel.reset();closeMenu();selected.clear();
+    cancelInput();selected.clear();past.length=future.length=0;historyButtons();
     model=layoutDiagram(data);
     pane.replaceChildren();list.replaceChildren();detail.replaceChildren();
     drag=null;pane.classList.remove("moving");
@@ -391,7 +472,7 @@ export async function startDiagram({title,scene,source}){
     left=Math.min(0,(model.width-pane.clientWidth/scale)/2);
     top=Math.min(0,(model.height-pane.clientHeight/scale)/2);
     camera();aside.scrollTop=0;
-    status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections · Drag cards to move · Right-drag to pan · Drag blank space to select · Touch-drag space to pan · Wheel to zoom":data.empty||"No cards in this document.";
+    status.textContent=model.nodes.length?model.nodes.length+" cards · "+model.edges.length+" connections · Drag cards to move · Right-drag to pan · Drag blank space to select · Pinch to zoom · Two fingers to pan · Wheel to zoom":data.empty||"No cards in this document.";
   }
   async function reload(id){
     const current=++revision;
@@ -416,7 +497,7 @@ export async function startDiagram({title,scene,source}){
       adapter.edit?.({editor,render,data,button,element,status,reload});
     }catch(error){
       if(current!==revision)return;
-      finish(true);travel.reset();closeMenu();drawing=model=null;
+      cancelInput();drawing=model=null;past.length=future.length=0;historyButtons();
       pane.replaceChildren();editor.replaceChildren();detail.replaceChildren();list.replaceChildren();
       status.textContent="Unable to load diagram. "+error.message;
       console.error("[diagram]",error);
