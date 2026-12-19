@@ -1,0 +1,17 @@
+{
+  "name": "@rb/lattice-core",
+  "version": "0.1.0",
+  "description": "Graph normalization, relationship analysis, traversal and edit history.",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Richard Boardman",
+  "sideEffects": false,
+  "exports": { ".": "./index.js" },
+  "files": ["*.js", "NOTICE"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rick-Boardman/vr-lattice.git",
+    "directory": "src/graph/core"
+  }
+}

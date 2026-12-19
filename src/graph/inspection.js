@@ -1,43 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { selectPreferredGraphHit } from "./picking.js";
 
-function index(graph) {
-  const nodes = new Map();
-  for (const node of graph.nodes) {
-    if (typeof node.id !== "string" || !node.id.trim() || nodes.has(node.id))
-      throw new Error("lattice: duplicate or invalid node ID");
-    nodes.set(node.id, node);
-  }
-  return nodes;
-}
-
-function topology(graph) {
-  const adjacency = new Map(Array.from(index(graph).keys(), id => [id, []]));
-  const dangling = [];
-  graph.edges.forEach(({from,to}, i) => {
-    if (!adjacency.has(from) || !adjacency.has(to)) dangling.push(i);
-    else {
-      adjacency.get(from).push(to);
-      adjacency.get(to).push(from);
-    }
-  });
-  const seen = new Set(), components = [];
-  for (const id of adjacency.keys()) {
-    if (seen.has(id)) continue;
-    const group = [id];
-    seen.add(id);
-    for (const current of group) {
-      for (const next of adjacency.get(current)) {
-        if (!seen.has(next)) {
-          group.push(next);
-          seen.add(next);
-        }
-      }
-    }
-    components.push(group);
-  }
-  return {components, dangling, isolated: [...adjacency.keys()].filter(id => !adjacency.get(id).length)};
-}
+import { index, graphTopology } from "./core/topology.js";
+export { compareGraphs, createGraphHistory } from "./core/history.js";
 
 function crosses(a, b, box) {
   let near = 0, far = 1;
@@ -83,7 +48,7 @@ function projectCard(mesh, camera, id) {
 // Rectangles are projected centers and extents in one coordinate system.
 // Straight-line crossings are candidates, not evidence about a routed mesh.
 export function inspectGraph(graph, {scene, rectangles, hits = [], picking, camera} = {}) {
-  const result = topology(graph);
+  const result = graphTopology(graph);
   const targets = scene?.nodeHitTargets ?? [];
   const rendered = new Set(targets.map(t => t.userData.graphHit.id));
   const source = index(graph);
@@ -132,81 +97,4 @@ export function inspectGraph(graph, {scene, rectangles, hits = [], picking, came
     preferred: describe(selectPreferredGraphHit(hits, picking)),
     intersections: hits.map(({object,distance}) => ({distance, hit:describe(object.userData?.graphHit)}))
   };
-}
-
-// Preserve multiplicity for parallel edges even when documents omit edge IDs.
-function subtractEdges(left,right) {
-  const counts = new Map();
-  for (const edge of right) {
-    const key = JSON.stringify(edge);
-    counts.set(key,(counts.get(key) ?? 0)+1);
-  }
-  return left.filter(edge => {
-    const key = JSON.stringify(edge);
-    if (!counts.get(key)) return true;
-    counts.set(key,counts.get(key)-1);
-    return false;
-  }).map(edge => structuredClone(edge));
-}
-
-export function compareGraphs(before, after) {
-  const a = index(before), b = index(after);
-  const changed = (left,right) => JSON.stringify(left) !== JSON.stringify(right);
-  return {
-    added: [...b.keys()].filter(id => !a.has(id)),
-    removed: [...a.keys()].filter(id => !b.has(id)),
-    modified: [...b.keys()].filter(id => a.has(id) && changed(a.get(id),b.get(id))),
-    edgesChanged: changed(before.edges,after.edges),
-    addedEdges: subtractEdges(after.edges,before.edges),
-    removedEdges: subtractEdges(before.edges,after.edges)
-  };
-}
-
-// History owns plain graph documents. The host owns commits to external storage.
-export function createGraphHistory(initial, {limit = 50} = {}) {
-  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("lattice: invalid history limit");
-  function validate(graph) {
-    if (topology(graph).dangling.length) throw new Error("lattice: dangling edge");
-    const detached = structuredClone(graph);
-    JSON.stringify(detached, (_, value) => {
-      if ((typeof value === "number" && !Number.isFinite(value)) ||
-          (value && typeof value === "object" && !Array.isArray(value) &&
-            Object.getPrototypeOf(value) !== Object.prototype))
-        throw new Error("lattice: expected plain graph data");
-      return value;
-    });
-    return detached;
-  }
-  let graph = validate(initial), revision = 0;
-  const past = [], future = [];
-  function check(expected) {
-    if (expected !== revision) throw new Error("lattice: stale revision");
-  }
-  const snapshot = () => ({revision, graph:structuredClone(graph)});
-  function preview(expected, edit) {
-    check(expected);
-    const draft = structuredClone(graph);
-    if (edit(draft)?.then) throw new Error("lattice: edit must be synchronous");
-    check(expected);
-    return {revision, graph:validate(draft), diff:compareGraphs(graph,draft)};
-  }
-  function commit(candidate) {
-    check(candidate.revision);
-    const next = validate(candidate.graph);
-    past.push(graph);
-    if (past.length > limit) past.shift();
-    future.length = 0;
-    graph = next;
-    revision++;
-    return snapshot();
-  }
-  function move(expected, from, to) {
-    check(expected);
-    if (!from.length) throw new Error("lattice: history exhausted");
-    to.push(graph);
-    graph = from.pop();
-    revision++;
-    return snapshot();
-  }
-  return {snapshot, preview, commit, undo:r=>move(r,past,future), redo:r=>move(r,future,past)};
 }
