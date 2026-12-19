@@ -12,7 +12,7 @@
   "dependencies": {
     "@dagrejs/dagre": "3.1.5"
   },
-  "version": "0.3.19",
+  "version": "0.3.20",
   "license": "Apache-2.0",
   "author": "Richard Boardman",
   "description": "Graph and Mermaid visualization for desktop, touch, and WebXR, built on Halo.",
@@ -44,6 +44,7 @@
   ],
   "exports": {
     ".": "./src/graph/index.js",
+    "./editor": "./src/graph/editor/index.js",
     "./core": "./src/graph/core/index.js",
     "./graph": "./src/graph/index.js",
     "./mermaid": "./src/mermaid/index.js",

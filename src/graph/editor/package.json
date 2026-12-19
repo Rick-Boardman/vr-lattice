@@ -1,0 +1,17 @@
+{
+  "name": "@rb/lattice-editor",
+  "version": "0.1.0",
+  "description": "Pick projected graph edges and edit inspector values without a renderer.",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Richard Boardman",
+  "sideEffects": false,
+  "exports": { ".": "./index.js" },
+  "files": ["*.js", "NOTICE"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rick-Boardman/vr-lattice.git",
+    "directory": "src/graph/editor"
+  }
+}
