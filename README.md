@@ -9,6 +9,10 @@ Return nodes with id, label, kind and description, and edges with from, to
 and optional label. The host owns edits and persistence. The ordinary
 3D view opens the saved diagram in a separate tab to preserve active work.
 Embedded editors confirm before switching in place to keep their host connection.
+Drag cards to reposition them or drag the background to pan. Wheel zoom anchors
+at the pointer. Arrow keys move a focused card or pan a focused diagram.
+Manual layout stays in the open view per document. Reset layout restores the
+automatic placement. These adjustments do not write to host documents.
 
 ![Lattice: turn data into understanding](docs/assets/Lattice_Hero.png)
 

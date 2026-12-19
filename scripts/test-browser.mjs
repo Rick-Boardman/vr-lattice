@@ -165,6 +165,38 @@ try{
  await phone.touchscreen.tap(node.x,node.y);
  await phone.waitForFunction(()=>globalThis.__latticeExample.getSelectedId()==="input");
  await touch.close();
+ await page.setViewportSize({width:1280,height:800});
+ await page.goto(origin+"/examples/graph/?renderer=svg");
+ await page.evaluate(async()=>{
+   const {startDiagram}=await import("/src/graph/diagram.js");
+   await startDiagram({title:"Test",source:async()=>({
+     list:()=>[],load:()=>({nodes:[{id:"a",label:"First"},{id:"b",label:"Last"}],edges:[{from:"a",to:"b",label:"next"}]})
+   })});
+ });
+ const card=page.locator(".diagram g[role=button]").first();
+ const line=page.locator(".diagram polyline");
+ const pane=await page.locator(".diagram article").boundingBox();
+ const before=await card.boundingBox(),route=await line.getAttribute("points");
+ const drag=async(x,y,dx,dy)=>{
+   await page.mouse.move(x,y);await page.mouse.down();
+   await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
+ };
+ await drag(before.x+40,before.y+40,45,75);
+ const moved=await card.boundingBox();
+ assert.ok(Math.abs(moved.y+moved.height/2-before.y-before.height/2-75)<1);
+ assert.notEqual(await line.getAttribute("points"),route);
+ await drag(pane.x+10,pane.y+10,32,41);
+ const panned=await card.boundingBox();
+ assert.ok(Math.abs(panned.x+panned.width/2-before.x-before.width/2-77)<1);
+ await page.mouse.move(panned.x+panned.width/2,panned.y+panned.height/2);
+ await page.mouse.wheel(0,-180);
+ await page.waitForFunction(w=>document.querySelector(".diagram g[role]").getBoundingClientRect().width>w,before.width);
+ const zoomed=await card.boundingBox();
+ assert.ok(Math.abs(zoomed.x+zoomed.width/2-panned.x-panned.width/2)<1);
+ await card.press("ArrowDown");
+ assert.ok((await card.boundingBox()).y>zoomed.y);
+ await page.getByText("Reset layout",{exact:true}).click();
+ assert.equal(await line.getAttribute("points"),route);
  if(errors.length)throw new Error(errors.join("\n"));
  console.log("PASS graph: rendering, labels, selection, Fit, Reset, Help, diagnostics, resize and touch",stats);
 }finally{await browser.close();server.close();}
