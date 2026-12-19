@@ -222,6 +222,28 @@ try{
  const last=page.locator(".diagram g[role=button]").last(),lastAt=await last.boundingBox();
  await drag(at.x+40,at.y+40,20,10);
  assert.ok(Math.abs((await last.boundingBox()).x-lastAt.x-20)<1);
+ await page.keyboard.press("Control+z");
+ assert.ok(Math.abs((await last.boundingBox()).x-lastAt.x)<1);
+ await page.keyboard.press("Control+Shift+z");
+ assert.ok(Math.abs((await last.boundingBox()).x-lastAt.x-20)<1);
+ const clip=await page.evaluate(()=>{
+   const clipboardData=new DataTransfer();
+   document.activeElement.dispatchEvent(new ClipboardEvent("copy",{clipboardData,bubbles:true,cancelable:true}));
+   return clipboardData.getData("text/plain");
+ });
+ assert.equal(clip.split("\n").length,2);
+ const cdp=await page.context().newCDPSession(page);
+ const fingers=(type,...points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
+ const cardBox=await card.boundingBox(),fixed=await pos();
+ const cx=cardBox.x+cardBox.width/2,cy=cardBox.y+cardBox.height/2;
+ await fingers("touchStart",[cx-40,cy],[cx+40,cy]);
+ await fingers("touchMove",[cx-60+25,cy+18],[cx+60+25,cy+18]);
+ await fingers("touchEnd");
+ const enlarged=await card.boundingBox();
+ assert.equal(await pos(),fixed);
+ assert.ok(Math.abs(enlarged.width/cardBox.width-1.5)<.02);
+ assert.ok(Math.abs(enlarged.x+enlarged.width/2-cx-25)<2);
+ assert.ok(Math.abs(enlarged.y+enlarged.height/2-cy-18)<2);
  await page.keyboard.press("Escape");
  assert.equal(await pressed(),0);
  await page.keyboard.press("x");
