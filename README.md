@@ -9,8 +9,12 @@ Return nodes with id, label, kind and description, and edges with from, to
 and optional label. The host owns edits and persistence. The ordinary
 3D view opens the saved diagram in a separate tab to preserve active work.
 Embedded editors confirm before switching in place to keep their host connection.
-Drag cards to reposition them or drag the background to pan. Wheel zoom anchors
-at the pointer. Arrow keys move a focused card or pan a focused diagram.
+Right-drag anywhere to pan, including over a card. Middle drag and touch on
+empty space also pan. Right-click opens diagram actions. Left-drag cards to
+move them or drag empty space to select a group. Shift extends selection.
+Wheel zoom anchors at the pointer. W/S zoom, X toggles auto-zoom, A/D and T/G
+pan, Home fits, Escape cancels or clears. Arrows move a focused card or pan
+a focused diagram.
 Manual layout stays in the open view per document. Reset layout restores the
 automatic placement. These adjustments do not write to host documents.
 
