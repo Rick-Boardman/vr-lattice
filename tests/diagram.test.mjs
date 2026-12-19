@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import {layoutDiagram} from "../src/graph/diagram.js";
+import {layoutDiagram,cardLines} from "../src/graph/diagram.js";
+
+test("wrap labels on words while bounding unbroken identifiers",()=>{
+  assert.deepEqual(cardLines("Planning Cutover Program"),["Planning Cutover","Program"]);
+  assert.ok(cardLines("x".repeat(65)).every(line=>line.length<=20));
+});
 
 test("diagram routes parallel edges and cycles without touching documents",()=>{
   const nodes=[{id:"__proto__"},{id:2}];
