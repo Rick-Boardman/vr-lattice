@@ -1,5 +1,14 @@
 # Lattice
 
+## HTML and SVG diagrams
+
+Import `startDiagram` from `@rb/lattice/src/graph/diagram.js` with a title,
+a lazy scene callback and an async source returning list() and load(id).
+Use `?renderer=svg` for a canvas-free, searchable diagram of saved data.
+Return nodes with id, label, kind and description, and edges with from, to
+and optional label. The host owns edits and persistence. The ordinary
+3D view opens the saved diagram in a separate tab to preserve active work.
+
 ![Lattice: turn data into understanding](docs/assets/Lattice_Hero.png)
 
 Lattice turns graphs, networks, and Mermaid flowcharts into interactive spatial
