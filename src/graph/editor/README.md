@@ -19,3 +19,9 @@ in CSS pixels or null for a hidden point. The nearest hit within
 
 Blank structured fields return the supplied fallback. Malformed JSON remains
 editable text. Hosts own validation, persistence and panel content.
+
+Use `sanitizePortKey` and `ensureUniquePortKey` before adding a port. Pass
+the current port index when renaming to keep its existing key available.
+`isInputPortBound` checks the target ID and port and requires a named source port.
+`resolveNodePosition` reads explicit X/Z, nested coordinates, flat coordinates
+or the default lane grid, in that order. Positive screen Y becomes negative Z.

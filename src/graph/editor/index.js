@@ -1,3 +1,5 @@
+export * from "./fields.js";
+
 /** Distance in CSS pixels, treating a nearly collapsed segment as a point. */
 export function getClientDistanceToSegment({clientX, clientY, ax, ay, bx, by}) {
   const dx = bx - ax, dy = by - ay;

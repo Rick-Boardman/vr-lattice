@@ -36,4 +36,27 @@ test("structured fields round trip and preserve partial edits", () => {
   assert.equal(editor.parseStructuredValue("{oops}"),"{oops}");
   assert.equal(editor.parseStructuredValue("1e3"),"1e3");
   assert.equal(editor.createStructuredEditorOptions({showLineNumbers:false}).showLineNumbers,false);
-})
+});
+
+test("port identity, binding and graph positions survive legacy data", () => {
+  const ports=[{key:"order_id"},{key:"order_id_2"}];
+  const key=editor.sanitizePortKey(" Order ID! ");
+  assert.equal(editor.ensureUniquePortKey(ports,key),"order_id_3");
+  assert.equal(editor.ensureUniquePortKey(ports,key,0),key);
+  assert.equal(editor.isMultilinePortEditor({type:" FILE_REF "}),true);
+  assert.equal(editor.isInputPortBound({edges:[{toId:"a",toPort:key,fromPort:"id"}]},"a",key),true);
+  assert.equal(editor.getEdgeInspectorTitle({fromId:"b",fromPort:"id",toId:"a",toPort:key}),"b.id -> a.order_id");
+  assert.deepEqual(editor.resolveNodePosition({positionX:0,x:5}),{x:0,z:0});
+  assert.deepEqual(editor.resolveNodePosition({position:{x:1,y:2}}),{x:1,z:-2});
+  assert.deepEqual(editor.resolveNodePosition({laneColumn:2,laneRow:1}),{x:5,z:4.5});
+});
+
+test("graph toolbar preserves palette overrides, spacing and scroll", async () => {
+  const board=await import("../src/graph/business-board.js");
+  const palette={bgColor:123};
+  assert.equal(board.createIconSlot("icon","edit",palette).bgColor,123);
+  assert.equal(board.createTextSlot("Save","save",palette,{bgColor:0}).bgColor,0);
+  assert.equal(board.createSpacerSlot().slotWidthPx,10);
+  assert.equal(board.getPanelActionButtonWidthPx("Long label"),72);
+  assert.equal(board.preserveManualScrollMode({hud:{ui:{windows:{a:{scrollMode:"manual"}}}}},"a"),"manual");
+});

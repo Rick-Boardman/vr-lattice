@@ -1,6 +1,6 @@
 {
   "name": "@rb/lattice-editor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pick projected graph edges and edit inspector values without a renderer.",
   "type": "module",
   "private": true,
