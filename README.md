@@ -31,6 +31,10 @@ archive for agents, servers and browser workers. It has no dependencies.
 In a Lattice app, use `@rb/lattice/core` or map the browser prefix to
 `@rb/lattice/src/graph/core/index.js`. Existing graph imports remain valid.
 
+## Graph editing without a renderer
+
+[Lattice Editor](src/graph/editor/README.md) provides screen-space edge picking, inspector visibility and structured fields. Use the standalone archive or `@rb/lattice/editor` from the full package.
+
 ## What it provides
 
 - Graph normalization, adjacency, metrics, and scene runners.
@@ -100,7 +104,7 @@ import map; bundlers resolve package imports normally. Keep one Three.js instanc
 
 The package entry point is `@rb/lattice`; `/graph`, `/mermaid`, and documented
 `/src/` subpaths are also available. Halo, Three.js 0.185.1, and Troika
-are application-provided peers. Lattice 0.3.19 is tested with Halo 0.3.47 and
+are application-provided peers. Lattice 0.3.20 is tested with Halo 0.3.47 and
 requires WebGL 2. Graph scenes draw at the device pixel ratio (capped at 2) with Halo's graphics
 calibration off; pass `renderer.qualityCalibration` to `createGraphSceneContext` to turn it on. The Halo peer range remains `^0.3.29`. Browser applications consume the installed source
 package through an import map; see [Browser distribution](docs/browser-distribution.md).
