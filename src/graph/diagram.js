@@ -26,7 +26,7 @@ export function layoutDiagram({nodes,edges,direction}){
 
 const css=`
 .diagram{position:fixed;inset:0;background:#f3f6fa;color:#172f45;font:15px/1.4 system-ui;display:flex;flex-direction:column;touch-action:auto;text-align:left}
-.diagram *{box-sizing:border-box}
+.diagram *{box-sizing:border-box;color-scheme:light}
 .diagram header,.diagram nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:white;border-bottom:1px solid #d6dfe6}
 .diagram header strong{font-size:19px;margin-right:auto}
 .diagram :is(input,select,button,a,textarea){font:inherit;color:inherit;padding:8px 12px;border-radius:7px;border:1px solid #bbcbd7;background:white;min-width:0;max-width:100%}
@@ -70,8 +70,11 @@ export async function startDiagram({title,scene,source}){
   const svg=["svg","html"].includes(url.searchParams.get("renderer"));
   url.searchParams.set("renderer",svg?"3d":"svg");
   if(!svg){
-    const link=element(document.body,"a","HTML / SVG",{href:url.href,target:"_blank",rel:"noopener",
-      title:"Open saved documents in a new tab. Save changes first."});
+    // A child window needs its original parent or opener to read host data.
+    const hosted=window.parent!==window||!!window.opener;
+    const link=element(document.body,"a","HTML / SVG",{href:url.href,target:hosted?"_self":"_blank",rel:"noopener",
+      title:"Open saved documents. Save changes first."});
+    if(hosted)link.onclick=()=>window.confirm("Switch to the saved diagram? Save any changes before leaving this view.");
     link.style.cssText="position:fixed;right:12px;bottom:12px;z-index:12;padding:9px 13px;border:1px solid #abc9cf;border-radius:9px;background:#102c40;color:white;font:600 14px system-ui";
     return scene();
   }
