@@ -190,8 +190,11 @@ const fromMarkdown = parseMermaidFlowchart(source);
 ````
 
 The extractor returns the **first** triple-backtick Mermaid block or `null`.
-It is a small fence scanner, not a full Markdown parser. Multiple diagrams,
-alternative fence styles, and document navigation belong in the host application.
+Fence markers start their own lines; inline backticks in prose or diagram
+comments do not mark the start or end of a block. The contents retain their
+original line endings. This is a small fence scanner, not a full Markdown
+parser. Multiple diagrams, alternative fence styles, and document navigation
+belong in the host application.
 
 ## API and lifecycle
 
