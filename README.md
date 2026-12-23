@@ -1,14 +1,5 @@
 # Lattice
 
-## Capability families
-
-Choose a family and a module, for example `@rb/lattice/model/core`. Each package export resolves to the same implementation as its short path. Existing imports remain valid. For native browser modules map the chosen entry to its file in package.json or retain the existing import map.
-
-| Family | Modules |
-| --- | --- |
-| model | core, mermaid |
-| workspace | editor, graph |
-
 ## HTML and SVG diagrams
 
 Import `startDiagram` from `@rb/lattice/src/graph/diagram.js` with a title,
