@@ -35,33 +35,22 @@ export async function fetchMermaidSourceText(
  */
 export function extractFirstMermaidBlock(markdownText) {
   const source = String(markdownText ?? "");
-  let searchStart = 0;
+  // A delimiter is a line, not an occurrence of three backticks in prose or a label.
+  const fenceLines = /^ {0,3}(`{3,})([^`\r\n]*)\r?(?:\n|$)/gm;
+  let opening = null;
 
-  while (searchStart < source.length) {
-    const fenceStart = source.indexOf(MERMAID_FENCE, searchStart);
-    if (fenceStart < 0) {
-      break;
+  for (const match of source.matchAll(fenceLines)) {
+    const [, marker, info] = match;
+    if (!opening) {
+      opening = {
+        length: marker.length,
+        contentStart: match.index + match[0].length,
+        mermaid: marker === MERMAID_FENCE && info.trim().toLowerCase() === MERMAID_LANGUAGE,
+      };
+    } else if (marker.length >= opening.length && !info.trim()) {
+      if (opening.mermaid) return source.slice(opening.contentStart, match.index);
+      opening = null;
     }
-
-    const languageLineEnd = source.indexOf("\n", fenceStart + MERMAID_FENCE.length);
-    if (languageLineEnd < 0) {
-      break;
-    }
-
-    const language = source
-      .slice(fenceStart + MERMAID_FENCE.length, languageLineEnd)
-      .trim()
-      .toLowerCase();
-    const fenceEnd = source.indexOf(MERMAID_FENCE, languageLineEnd + 1);
-    if (fenceEnd < 0) {
-      break;
-    }
-
-    if (language === MERMAID_LANGUAGE) {
-      return source.slice(languageLineEnd + 1, fenceEnd);
-    }
-
-    searchStart = fenceEnd + MERMAID_FENCE.length;
   }
 
   return null;
