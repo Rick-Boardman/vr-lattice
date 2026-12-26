@@ -15,6 +15,7 @@ const graph = toCanonicalGraph({
 });
 const appearance = { storageKey: "lattice:example:appearance" };
 const ctx = createGraphSceneContext({
+  navigation: { profile: "upright", reset: resetView, baseSpeed: 8 },
   THREE, canvas: document.getElementById("c"),
   scene: { background: 0x08131d, fogColor: 0x0a0e27 },
   hud: {
@@ -66,10 +67,11 @@ hudSystem.setHelpOverrideLines([
     ctx.setPanelTheme(target);
     try { localStorage.setItem(appearance.storageKey, target); } catch { /* optional preference */ }
   } },
-  { text: "Left drag: look around" }, { text: "Click / tap: select a node" },
+  { text: "Left drag: look around" }, { text: "Right drag: pan" },
+  { text: "Wheel / pinch: zoom" }, { text: "Click / tap: select a node" },
   { text: "W A S D: move / strafe" }, { text: "T / G: move up / down" },
-  { text: "Q / E: turn, R / F: tilt" }, { text: "Z / C: roll, Shift: faster" },
-  { text: "Touch: drag to look" }, { text: "FIT: frame the graph" }, { text: "RESET: restore front view" },
+  { text: "Q / E: turn, R / F: tilt" }, { text: "Shift: faster" },
+  { text: "Touch: drag to look" }, { text: "FIT: frame the graph" }, { text: "RESET / Home: front view" },
 ]);
 }
 renderExampleHelp();
