@@ -90,6 +90,24 @@ try{
  assert.deepEqual(await page.evaluate(()=>globalThis.__latticeExample.labels.map(l=>l.userData.textMesh.text)),["Input","Transform","Output"]);
  await page.screenshot({path:path.join(root,"dist/shots/graph.png")});
  let node=state.nodes.find(n=>n.id==="transform");
+ const initialPose=state;
+ await page.mouse.move(node.x,node.y);
+ await page.mouse.down({button:"right"});
+ await page.mouse.move(node.x+85,node.y+45,{steps:5});
+ await page.mouse.up({button:"right"});
+ await frames(page,2);
+ const pan=await snapshot();
+ assert(pan.position[0]<initialPose.position[0] && pan.position[1]>initialPose.position[1]);
+ assert.deepEqual([pan.yaw,pan.pitch,pan.roll,pan.selected,pan.position[2]],
+   [initialPose.yaw,initialPose.pitch,initialPose.roll,initialPose.selected,initialPose.position[2]]);
+ await page.mouse.wheel(0,-100);
+ await frames(page,3);
+ const zoom=await snapshot();
+ assert(zoom.position[2]<pan.position[2]);
+ assert.deepEqual(zoom.position.slice(0,2),pan.position.slice(0,2));
+ await page.keyboard.press("Home");
+ await frames(page,2);
+ assert((await snapshot()).position.every((v,i)=>Math.abs(v-initialPose.position[i])<1e-9),"Home restores the fitted camera");
  await page.mouse.click(node.x,node.y);
  await page.waitForTimeout(100);
  state=await snapshot();
