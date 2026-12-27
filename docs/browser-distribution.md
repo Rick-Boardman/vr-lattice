@@ -1,7 +1,7 @@
 # Browser distribution
 
 Install Lattice from a pinned release tag, for example
-`github:Rick-Boardman/vr-lattice#v0.2.1`, in your application's `package.json`.
+`github:Rick-Boardman/vr-lattice#v0.3.28`, in your application's `package.json`.
 The installed source package uses standard `@rb/halo/src/...` and
 `@dagrejs/dagre` imports. Bundlers resolve these package imports normally.
 
