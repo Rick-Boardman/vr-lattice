@@ -53,7 +53,7 @@
     "./testing/*": "./testing/*"
   },
   "devDependencies": {
-    "@rb/halo": "github:Rick-Boardman/vr-halo#v0.8.2",
+    "@rb/halo": "github:Rick-Boardman/vr-halo#v0.8.7",
     "iwer": "2.9.2",
     "playwright": "1.66.1",
     "three": "0.185.1",
