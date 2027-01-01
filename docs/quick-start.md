@@ -37,7 +37,7 @@ demo above does not parse Mermaid or exercise the Mermaid renderer.
 ## Install a versioned package in another application
 
 ```sh
-npm install three@0.185.1 troika-three-text@0.52.4 @dagrejs/dagre@3.1.5 github:Rick-Boardman/vr-halo#v0.8.7 github:Rick-Boardman/vr-lattice#v0.3.28
+npm install three@0.185.1 troika-three-text@0.52.4 @dagrejs/dagre@3.1.5 github:Rick-Boardman/vr-halo#v0.8.8 github:Rick-Boardman/vr-lattice#v0.3.28
 ```
 
 Import graph helpers from `@rb/lattice` and the frame loop from `@rb/halo`.
@@ -53,7 +53,7 @@ Lattice 0.3.0 raises the exact Three.js peer from 0.160.1 to 0.185.1 and is
 tested with Halo 0.3.0. Lattice 0.3.1 keeps that peer set. Graph boot uses
 `THREE.Timer` instead of the deprecated `THREE.Clock`. Upgrade the application's
 Three.js installation and Halo pin together; retain a single Three.js instance
-for Halo, Lattice, and Troika. The graph example uses Halo 0.8.7 for
+for Halo, Lattice, and Troika. The graph example uses Halo 0.8.8 for
 upright look, right-drag pan and wheel zoom. The Halo peer range is
 `^0.3.29 || ^0.8.2`, and Troika remains `^0.52.4`
 (development uses 0.52.4). WebGL 2 is required: Three.js removed WebGL 1
